@@ -82,7 +82,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['usuario'], $_POST['se
             $_SESSION['last_activity'] = time();
             audit_log($mysql, 'login_sucesso', 'usuarios', $dbUser['id']);
 
-            header("Location: " . (strtolower($dbUser['nivel']) === 'super_admin' ? 'empresas.php' : 'home.php'));
+            $landingPages = ['super_admin' => 'empresas.php', 'entregador' => 'entregas.php'];
+            header("Location: " . ($landingPages[strtolower($dbUser['nivel'])] ?? 'home.php'));
             exit;
         }
 

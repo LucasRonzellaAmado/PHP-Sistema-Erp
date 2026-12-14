@@ -65,6 +65,13 @@ if (strtolower((string)$_SESSION['nivel']) === 'super_admin' && !in_array(basena
     exit;
 }
 
+// Couriers only work with deliveries; every other page sends them back to the delivery board.
+const COURIER_PAGES = ['entregas.php', 'atualizar_status_entrega.php', 'perfil.php', 'logout.php'];
+if (strtolower((string)$_SESSION['nivel']) === 'entregador' && !in_array(basename($_SERVER['SCRIPT_NAME']), COURIER_PAGES, true)) {
+    header("Location: {$appRoot}entregas.php");
+    exit;
+}
+
 $_SESSION['caixa_aberto'] = false;
 unset($_SESSION['id_caixa_atual']);
 

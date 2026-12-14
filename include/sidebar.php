@@ -26,6 +26,13 @@ $role = strtolower($_SESSION['nivel'] ?? '');
             <a class="<?= $currentPage == 'empresas.php' ? 'ativo' : '' ?>" href="empresas.php">
                 <i class="bi bi-buildings"></i> <span>Empresas</span>
             </a>
+        <?php elseif ($role === 'entregador'): ?>
+            <a class="<?= $currentPage == 'entregas.php' ? 'ativo' : '' ?>" href="entregas.php">
+                <i class="bi bi-truck"></i> <span>Minhas Entregas</span>
+            </a>
+            <a class="<?= $currentPage == 'perfil.php' ? 'ativo' : '' ?>" href="perfil.php">
+                <i class="bi bi-person-circle"></i> <span>Meu Perfil</span>
+            </a>
         <?php else: ?>
         <a class="<?= $currentPage == 'home.php' ? 'ativo' : '' ?>" href="home.php">
             <i class="bi bi-speedometer2"></i> <span>Home</span>
