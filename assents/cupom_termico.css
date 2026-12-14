@@ -2,6 +2,8 @@
 /* Paper size comes from the printer driver (58mm or 80mm); the receipt fills its width from the top. */
 @page { margin: 0; }
 html, body { height: auto; }
+/* Thermal heads render thin grey text faintly: print solid black, bold. */
+html, body, * { color: #000 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; -webkit-font-smoothing: none; font-weight: bold; }
 
 body { box-sizing: border-box;
     font-family: 'Courier New', Courier, monospace;
