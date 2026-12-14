@@ -9,7 +9,7 @@ if (!in_array($myRole, ['admin', 'gerente'], true)) {
 $isAdmin = $myRole === 'admin';
 
 // Managers may create any role except admin (privilege escalation guard).
-$VALID_ROLES = $isAdmin ? ['admin', 'gerente', 'vendedor', 'caixa', 'estoque'] : ['gerente', 'vendedor', 'caixa', 'estoque'];
+$VALID_ROLES = $isAdmin ? ['admin', 'gerente', 'vendedor', 'caixa', 'estoque', 'entregador'] : ['gerente', 'vendedor', 'caixa', 'estoque', 'entregador'];
 $error = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -84,6 +84,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             <option value="vendedor">Vendedor</option>
                             <option value="caixa">Caixa</option>
                             <option value="estoque">Estoque</option>
+                            <option value="entregador">Entregador</option>
                             <option value="gerente">Gerente</option>
                             <?php if ($isAdmin): ?>
                                 <option value="admin">Administrador</option>

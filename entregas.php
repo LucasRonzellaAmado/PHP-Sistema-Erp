@@ -1,13 +1,22 @@
 <?php
 require_once 'include/auth.php';
 
-if (!in_array($_SESSION['nivel'], ['gerente', 'admin', 'caixa', 'vendedor'])) {
+if (!in_array($_SESSION['nivel'], ['gerente', 'admin', 'caixa', 'vendedor', 'entregador'])) {
     header("Location: home.php?erro=sem_permissao");
     exit;
 }
 
+// A courier sees unassigned orders plus their own; the history tab shows only their own deliveries.
+$isCourier = strtolower($_SESSION['nivel']) === 'entregador';
+$courierName = $mysql->real_escape_string($_SESSION['nome'] ?? '');
+
 $statusFilter = $_GET['status'] ?? 'Pendentes';
 $where = ($statusFilter === 'Finalizadas') ? "v.status_entrega = 'Entregue'" : "v.status_entrega IN ('Pendente', 'Em Rota')";
+if ($isCourier) {
+    $where .= ($statusFilter === 'Finalizadas')
+        ? " AND e.entregador = '$courierName'"
+        : " AND (v.status_entrega = 'Pendente' OR e.entregador = '$courierName')";
+}
 
 $sql = "SELECT v.id, v.data_venda, v.status_entrega, v.valor_total, 
                e.logradouro, e.numero, e.bairro, e.valor_frete, e.entregador,
@@ -173,7 +182,9 @@ $result = $mysql->query($sql);
                                 <button class="btn-action btn-green" onclick="completeDelivery(<?= $delivery['id'] ?>)">CONCLUIR ENTREGA</button>
                             <?php endif; ?>
 
-                            <button class="btn-action btn-print" onclick="window.open('imprimir_cupom.php?id=<?= $delivery['id'] ?>')"><i class="bi bi-printer"></i></button>
+                            <?php if (!$isCourier): ?>
+                                <button class="btn-action btn-print" onclick="window.open('imprimir_cupom.php?id=<?= (int)$delivery['id'] ?>')"><i class="bi bi-printer"></i></button>
+                            <?php endif; ?>
                         </div>
                     </div>
                 <?php endwhile; ?>
@@ -187,8 +198,25 @@ $result = $mysql->query($sql);
     </div>
 
     <script>
-        // Dispatch: asks for the courier name.
+        const IS_COURIER = <?= $isCourier ? 'true' : 'false' ?>;
+
+        // Dispatch: staff type the courier name; a logged-in courier takes the order under their own name.
         function dispatchOrder(saleId) {
+            if (IS_COURIER) {
+                Swal.fire({
+                    title: 'Pegar o Pedido #' + saleId + '?',
+                    text: 'A entrega ficará no seu nome.',
+                    icon: 'question',
+                    showCancelButton: true,
+                    confirmButtonText: 'Sim, sair para entrega',
+                    cancelButtonText: 'Cancelar',
+                    confirmButtonColor: '#3b82f6'
+                }).then((result) => {
+                    if (result.isConfirmed) sendDispatch(saleId, null);
+                });
+                return;
+            }
+
             Swal.fire({
                 title: 'Despachar Pedido #' + saleId,
                 text: 'Informe o nome do entregador:',
@@ -200,39 +228,41 @@ $result = $mysql->query($sql);
                 confirmButtonColor: '#3b82f6',
                 inputValidator: (value) => {
                     if (!value) {
-                        return 'Você precisa digitar o nome do courier!'
+                        return 'Você precisa digitar o nome do entregador!'
                     }
                 }
             }).then((result) => {
                 if (result.isConfirmed) {
-                    const courier = result.value;
-                    
-                    fetch('action/atualizar_status_entrega.php', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': window.CSRF_TOKEN },
-                        body: JSON.stringify({
-                            id_venda: saleId,
-                            entregador: courier,
-                            status: 'Em Rota'
-                        })
-                    })
-                    .then(res => res.json())
-                    .then(data => {
-                        if (data.sucesso) {
-                            Swal.fire({
-                                icon: 'success',
-                                title: 'Sucesso!',
-                                text: 'Pedido despachado com ' + courier,
-                                timer: 1500,
-                                showConfirmButton: false
-                            }).then(() => location.reload());
-                        } else {
-                            Swal.fire('Erro', data.mensagem, 'error');
-                        }
-                    })
-                    .catch(err => Swal.fire('Erro', 'Falha na conexão', 'error'));
+                    sendDispatch(saleId, result.value);
                 }
             });
+        }
+
+        function sendDispatch(saleId, courier) {
+            fetch('action/atualizar_status_entrega.php', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': window.CSRF_TOKEN },
+                body: JSON.stringify({
+                    id_venda: saleId,
+                    entregador: courier,
+                    status: 'Em Rota'
+                })
+            })
+            .then(res => res.json())
+            .then(data => {
+                if (data.sucesso) {
+                    Swal.fire({
+                        icon: 'success',
+                        title: 'Sucesso!',
+                        text: courier ? 'Pedido despachado com ' + courier : 'Pedido em rota.',
+                        timer: 1500,
+                        showConfirmButton: false
+                    }).then(() => location.reload());
+                } else {
+                    Swal.fire('Erro', data.mensagem, 'error');
+                }
+            })
+            .catch(err => Swal.fire('Erro', 'Falha na conexão', 'error'));
         }
 
         // Complete: only updates the status.

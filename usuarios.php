@@ -26,6 +26,7 @@ $ROLE_LABELS = [
     'vendedor' => 'Vendedor',
     'caixa' => 'Caixa',
     'estoque' => 'Estoque',
+    'entregador' => 'Entregador',
 ];
 ?>
 <!DOCTYPE html>

@@ -9,7 +9,7 @@ if (!in_array($myRole, ['admin', 'gerente'], true)) {
 $isAdmin = $myRole === 'admin';
 
 // Managers may promote up to manager, never to admin (privilege escalation guard).
-$VALID_ROLES = $isAdmin ? ['admin', 'gerente', 'vendedor', 'caixa', 'estoque'] : ['gerente', 'vendedor', 'caixa', 'estoque'];
+$VALID_ROLES = $isAdmin ? ['admin', 'gerente', 'vendedor', 'caixa', 'estoque', 'entregador'] : ['gerente', 'vendedor', 'caixa', 'estoque', 'entregador'];
 
 $id = isset($_GET['id']) ? intval($_GET['id']) : 0;
 if ($id <= 0) {
@@ -114,7 +114,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         <label>NÍVEL DE ACESSO</label>
                         <select name="nivel" class="input-erp" <?= $isSelf ? 'disabled' : '' ?>>
                             <?php
-                            $roleOptions = ['vendedor' => 'Vendedor', 'caixa' => 'Caixa', 'estoque' => 'Estoque', 'gerente' => 'Gerente'];
+                            $roleOptions = ['vendedor' => 'Vendedor', 'caixa' => 'Caixa', 'estoque' => 'Estoque', 'entregador' => 'Entregador', 'gerente' => 'Gerente'];
                             if ($isAdmin) $roleOptions['admin'] = 'Administrador';
                             foreach ($roleOptions as $val => $label): ?>
                                 <option value="<?= $val ?>" <?= strtolower($data['nivel']) === $val ? 'selected' : '' ?>><?= $label ?></option>

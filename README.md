@@ -51,7 +51,7 @@ It is a personal project and also the subject of the author's undergraduate thes
 - ABC product curve, sales commissions (configurable rate), stock valuation, customer ranking and a simplified income statement.
 
 ### Administration
-- **Users and roles:** five roles (`admin`, `gerente`, `vendedor`, `caixa`, `estoque`); each role only sees the screens it needs. A `super_admin` role manages companies.
+- **Users and roles:** six roles (`admin`, `gerente`, `vendedor`, `caixa`, `estoque`, `entregador`); each role only sees the screens it needs. Couriers (`entregador`) only see the delivery board: they take pending orders under their own name and complete their own deliveries. A `super_admin` role manages companies.
 - **Profile:** password change.
 - **Audit log:** sensitive actions (logins, failed logins, sales, quotes, cash register, finance, invoices and master data changes) with user, IP, timestamp and details. Available to `admin` and `gerente`.
 
@@ -141,6 +141,7 @@ Open items: systematic XSS review of every output, server-side validation of eve
    migrations/006_indices_performance.sql   # indexes
    migrations/007_multi_tenant.sql          # companies table and empresa_id on every business table
    migrations/008_fechamento_caixa_auditoria.sql  # cash register closing columns, audit log safeguards
+   migrations/009_courier_role.sql          # 'entregador' role
    ```
    All migrations are idempotent and can be re-run safely.
 
