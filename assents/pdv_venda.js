@@ -77,6 +77,27 @@ function toggleDeliveryFields() {
     recalculatePos();
 }
 
+// Warns before the item reaches the cart when the requested quantity
+// (plus what is already in the cart) exceeds the available stock.
+function hasStockFor(productId, name, requestedQty, availableQty) {
+    if (availableQty === undefined || availableQty === null) return true;
+    const stock = parseInt(availableQty, 10) || 0;
+    const inCart = cartItems.filter(i => i.id == productId).reduce((sum, i) => sum + i.qtd, 0);
+
+    if (stock <= 0) {
+        Swal.fire('Sem estoque', `"${name}" está sem estoque disponível.`, 'warning');
+        return false;
+    }
+    if (inCart + requestedQty > stock) {
+        const left = Math.max(0, stock - inCart);
+        Swal.fire('Estoque insuficiente',
+            `"${name}" tem apenas ${stock} em estoque` + (inCart > 0 ? ` (${inCart} já no carrinho)` : '') +
+            `. Você ainda pode adicionar ${left}.`, 'warning');
+        return false;
+    }
+    return true;
+}
+
 function addPosItem() {
     if (event) event.preventDefault();
 
@@ -95,6 +116,8 @@ function addPosItem() {
         preco: parseFloat(selected.preco) || 0,
         qtd: parseInt(qtyInput.value) || 1
     };
+
+    if (!hasStockFor(item.id, item.nome, item.qtd, selected.quantidade)) return;
 
     const index = cartItems.findIndex(i => i.id === item.id);
     if(index > -1) {
@@ -291,10 +314,7 @@ function findProductByBarcode(code) {
             if (data.sucesso) {
                 const p = data.produto;
 
-                if (p.quantidade_estoque <= 0) {
-                    Swal.fire('Sem estoque', `"${p.nome}" está sem estoque disponível.`, 'warning');
-                    return;
-                }
+                if (!hasStockFor(p.id, p.nome, 1, p.quantidade_estoque)) return;
 
                 const index = cartItems.findIndex(i => i.id == p.id);
                 if (index > -1) {

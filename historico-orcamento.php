@@ -40,6 +40,7 @@ $result = $stmt->get_result();
 <html lang="pt-br">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Histórico de Orçamentos - NexusFlow</title>
     <link rel="stylesheet" href="assents/layout.css">
     <link rel="stylesheet" href="assents/orcamento_historico.css">

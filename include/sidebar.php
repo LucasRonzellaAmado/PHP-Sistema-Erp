@@ -15,6 +15,16 @@ $role = strtolower($_SESSION['nivel'] ?? '');
 <script>window.CSRF_TOKEN = <?= json_encode(csrf_token()) ?>;</script>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap-icons/1.11.3/font/bootstrap-icons.min.css">
 <link rel="stylesheet" href="assents/sidebar.css">
+<link rel="stylesheet" href="assents/responsive.css">
+
+<!-- Mobile top bar: only visible on small screens (see responsive.css). -->
+<div class="mobile-topbar">
+    <button type="button" class="mobile-menu-btn" aria-label="Abrir menu" onclick="document.body.classList.toggle('sidebar-open')">
+        <i class="bi bi-list"></i>
+    </button>
+    <span class="mobile-topbar-title">NexusFlow</span>
+</div>
+<div class="sidebar-backdrop" onclick="document.body.classList.remove('sidebar-open')"></div>
 
 <div class="sidebar">
     <div class="logo">

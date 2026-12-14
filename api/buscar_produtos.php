@@ -37,7 +37,8 @@ while ($p = $result->fetch_assoc()) {
     $price = (float)$p['preco_venda'];
     $results[] = [
         'id' => (int)$p['id'],
-        'text' => $p['id'] . ' - ' . $p['nome'] . ' (R$ ' . number_format($price, 2, ',', '.') . ')',
+        'text' => $p['id'] . ' - ' . $p['nome'] . ' (R$ ' . number_format($price, 2, ',', '.') . ')'
+                  . ((int)$p['quantidade'] > 0 ? ' — estoque: ' . (int)$p['quantidade'] : ' — SEM ESTOQUE'),
         'nome' => $p['nome'],
         'preco' => $price,
         'quantidade' => (int)$p['quantidade'],

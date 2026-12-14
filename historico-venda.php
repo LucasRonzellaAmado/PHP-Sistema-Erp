@@ -32,6 +32,7 @@ $totalRevenue = $stmtSum->get_result()->fetch_assoc()['total_periodo'] ?? 0;
 <html lang="pt-br">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Histórico de Vendas - NexusFlow</title>
     <link rel="stylesheet" href="assents/layout.css">
     <link rel="stylesheet" href="assents/vendas_historico.css">

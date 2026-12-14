@@ -51,6 +51,7 @@ $users = $mysql->query("SELECT id, nome FROM usuarios WHERE empresa_id = " . (in
 <html lang="pt-br">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Auditoria - NexusFlow</title>
     <link rel="stylesheet" href="assents/layout.css">
     <link rel="stylesheet" href="assents/estoque_lista.css">
