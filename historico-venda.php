@@ -93,6 +93,7 @@ $totalRevenue = $stmtSum->get_result()->fetch_assoc()['total_periodo'] ?? 0;
                                 <td class="actions">
                                     <button class="btn-view" data-id="<?= $v['id'] ?>"><i class="bi bi-eye"></i></button>
                                     <a href="imprimir_cupom.php?id=<?= $v['id'] ?>" target="_blank" class="btn-print"><i class="bi bi-printer"></i></a>
+                                    <a href="danfe.php?venda=<?= $v['id'] ?>" target="_blank" class="btn-print" title="DANFE (sem valor fiscal)"><i class="bi bi-file-earmark-pdf"></i></a>
                                 </td>
                             </tr>
                             <?php endwhile; ?>
