@@ -1,9 +1,11 @@
 * { box-sizing: border-box; }
-@page { size: 58mm; margin: 0; }
+/* Default for 80mm thermal printers; cupom_termico.js narrows the page height to the content. */
+@page { size: 80mm 200mm; margin: 0; }
+html, body { height: auto; }
 
-body { box-sizing: border-box; 
-    font-family: 'Courier New', Courier, monospace; 
-    width: 40mm; 
+body { box-sizing: border-box;
+    font-family: 'Courier New', Courier, monospace;
+    width: 72mm;
     margin: 0 auto; 
     padding: 1mm; 
     font-size: 11px; 
@@ -36,5 +38,6 @@ td { padding: 2px 0; vertical-align: top; }
 
 @media print { 
     .no-print { display: none; } 
-    body { box-sizing: border-box; width: 40mm; padding: 1mm; margin: 0; }
+    body { box-sizing: border-box; width: 72mm; padding: 1mm 2mm; margin: 0 auto; }
+    .footer-space { padding-bottom: 4mm; }
 }
