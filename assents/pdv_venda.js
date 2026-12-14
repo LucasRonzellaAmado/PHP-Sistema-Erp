@@ -239,7 +239,8 @@ function finalizePosSale() {
 }
 function printReceiptSilently(saleId) {
     const iframe = document.createElement('iframe');
-    iframe.style.display = 'none';
+    // Off-screen instead of display:none: a hidden iframe has no layout and prints blank pages.
+    iframe.style.cssText = 'position:fixed; left:-10000px; top:0; width:80mm; height:600px; border:0;';
     iframe.src = 'imprimir_cupom.php?id=' + saleId;
     document.body.appendChild(iframe);
 
@@ -248,7 +249,7 @@ function printReceiptSilently(saleId) {
         iframe.contentWindow.print();
         setTimeout(function() {
             document.body.removeChild(iframe);
-        }, 1000);
+        }, 60000);
     };
 }
 
