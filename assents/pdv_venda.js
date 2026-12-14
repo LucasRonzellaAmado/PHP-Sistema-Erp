@@ -1,112 +1,144 @@
-let itensVenda = [];
+let cartItems = [];
+let sourceQuoteId = null;
 
-function buscarClientePorId(id) {
+// venda.php?orcamento=ID: preload the quote customer, items and discount into the cart.
+function loadQuoteIntoPos() {
+    const id = new URLSearchParams(window.location.search).get('orcamento');
+    if (!id) return;
+
+    fetch('api/get_orcamento_json.php?id=' + encodeURIComponent(id))
+        .then(r => r.json())
+        .then(data => {
+            if (!data.sucesso) {
+                Swal.fire('Orçamento', data.mensagem || 'Não foi possível carregar o orçamento.', 'warning');
+                return;
+            }
+            sourceQuoteId = data.id;
+            cartItems = data.itens.map(i => ({ id: String(i.id), nome: i.nome, preco: Number(i.preco) || 0, qtd: parseInt(i.qtd) || 1 }));
+
+            const desc = document.getElementById('desconto_geral');
+            if (desc) desc.value = (Number(data.desconto) || 0).toFixed(2);
+
+            if (data.id_cliente) findCustomerById(data.id_cliente);
+            recalculatePos();
+
+            const notice = document.getElementById('aviso_orcamento');
+            if (notice) {
+                notice.textContent = 'Venda gerada a partir do orçamento #' + String(data.id).padStart(5, '0') + '. Confira os itens e escolha a forma de pagamento.';
+                notice.style.display = 'block';
+            }
+        })
+        .catch(() => Swal.fire('Erro', 'Falha ao carregar o orçamento.', 'error'));
+}
+document.addEventListener('DOMContentLoaded', () => setTimeout(loadQuoteIntoPos, 0));
+
+function findCustomerById(id) {
     const $select = window.jQuery ? jQuery('#id_cliente') : null;
     if (!id || !$select) return;
 
-    if (String(id) === String(window.CLIENTE_AVULSO_ID)) {
-        $select.val(String(window.CLIENTE_AVULSO_ID)).trigger('change');
+    if (String(id) === String(window.WALK_IN_CUSTOMER_ID)) {
+        $select.val(String(window.WALK_IN_CUSTOMER_ID)).trigger('change');
         return;
     }
 
     fetch('api/buscar_clientes.php?id=' + encodeURIComponent(id))
         .then(r => r.json())
         .then(data => {
-            const cliente = data.results && data.results[0];
-            if (!cliente) return;
-            if ($select.find(`option[value='${cliente.id}']`).length === 0) {
-                $select.append(new Option(cliente.text, cliente.id, false, false));
+            const customer = data.results && data.results[0];
+            if (!customer) return;
+            if ($select.find(`option[value='${customer.id}']`).length === 0) {
+                $select.append(new Option(customer.text, customer.id, false, false));
             }
-            $select.val(String(cliente.id)).trigger('change');
+            $select.val(String(customer.id)).trigger('change');
         })
         .catch(() => {});
 }
 
-function toggleParcelas() {
-    const formaSelect = document.getElementById('forma_pagamento');
-    const divParcelas = document.getElementById('div_parcelas');
-    const divFiado = document.getElementById('div_vencimento_fiado');
-    if(formaSelect && divParcelas) {
-        divParcelas.className = (formaSelect.value === 'Cartão Crédito') ? '' : 'hidden';
+function toggleInstallments() {
+    const paymentSelect = document.getElementById('forma_pagamento');
+    const installmentsBox = document.getElementById('div_parcelas');
+    const creditDueDateBox = document.getElementById('div_vencimento_fiado');
+    if(paymentSelect && installmentsBox) {
+        installmentsBox.className = (paymentSelect.value === 'Cartão Crédito') ? '' : 'hidden';
     }
-    if (formaSelect && divFiado) {
-        const option = formaSelect.options[formaSelect.selectedIndex];
-        const permitePrazo = option && option.dataset.prazo === '1';
-        divFiado.className = permitePrazo ? '' : 'hidden';
+    if (paymentSelect && creditDueDateBox) {
+        const option = paymentSelect.options[paymentSelect.selectedIndex];
+        const allowsCredit = option && option.dataset.prazo === '1';
+        creditDueDateBox.className = allowsCredit ? '' : 'hidden';
     }
 }
 
-function toggleEntregaInterface() {
-    const tipoSelect = document.getElementById('tipo_venda');
+function toggleDeliveryFields() {
+    const typeSelect = document.getElementById('tipo_venda');
     const area = document.getElementById('area_entrega');
-    if (tipoSelect && area) {
-        area.style.display = (tipoSelect.value === 'Entrega') ? 'block' : 'none';
+    if (typeSelect && area) {
+        area.style.display = (typeSelect.value === 'Entrega') ? 'block' : 'none';
     }
-    recalcularPDV();
+    recalculatePos();
 }
 
-function adicionarItemPDV() {
+function addPosItem() {
     if (event) event.preventDefault();
 
     const select = document.getElementById('select_produto');
-    const qtdInput = document.getElementById('qtd_item');
+    const qtyInput = document.getElementById('qtd_item');
     const $select = window.jQuery ? jQuery(select) : null;
 
     if(!select || !select.value || !$select) return;
 
-    const selecionado = $select.select2('data')[0];
-    if (!selecionado) return;
+    const selected = $select.select2('data')[0];
+    if (!selected) return;
 
     const item = {
         id: select.value,
-        nome: selecionado.nome,
-        preco: parseFloat(selecionado.preco) || 0,
-        qtd: parseInt(qtdInput.value) || 1
+        nome: selected.nome,
+        preco: parseFloat(selected.preco) || 0,
+        qtd: parseInt(qtyInput.value) || 1
     };
 
-    const index = itensVenda.findIndex(i => i.id === item.id);
+    const index = cartItems.findIndex(i => i.id === item.id);
     if(index > -1) {
-        itensVenda[index].qtd += item.qtd;
+        cartItems[index].qtd += item.qtd;
     } else {
-        itensVenda.push(item);
+        cartItems.push(item);
     }
 
     $select.val(null).trigger('change');
-    qtdInput.value = 1;
-    recalcularPDV();
+    qtyInput.value = 1;
+    recalculatePos();
 }
 
-function recalcularPDV() {
+function recalculatePos() {
     const tbody = document.querySelector('#tabela_itens_venda tbody');
-    const descInput = document.getElementById('desconto_geral');
-    const freteInput = document.getElementById('ent_frete');
-    const tipoVenda = document.getElementById('tipo_venda');
+    const discountInput = document.getElementById('desconto_geral');
+    const shippingInput = document.getElementById('ent_frete');
+    const saleType = document.getElementById('tipo_venda');
     
-    const desconto = parseFloat(descInput ? descInput.value : 0) || 0;
-    const frete = (tipoVenda && tipoVenda.value === 'Entrega') ? (parseFloat(freteInput ? freteInput.value : 0) || 0) : 0;
+    const discount = parseFloat(discountInput ? discountInput.value : 0) || 0;
+    const shipping = (saleType && saleType.value === 'Entrega') ? (parseFloat(shippingInput ? shippingInput.value : 0) || 0) : 0;
     
     let subtotal = 0;
 
     if(tbody) {
         tbody.innerHTML = '';
-        itensVenda.forEach((item, index) => {
-            const totalItem = item.preco * item.qtd;
-            subtotal += totalItem;
+        cartItems.forEach((item, index) => {
+            const itemTotal = item.preco * item.qtd;
+            subtotal += itemTotal;
 
             const tr = document.createElement('tr');
 
-            const tdNome = document.createElement('td');
-            tdNome.textContent = item.nome;
+            const tdName = document.createElement('td');
+            tdName.textContent = item.nome;
 
-            const tdQtd = document.createElement('td');
-            tdQtd.className = 'center';
-            tdQtd.textContent = item.qtd;
+            const tdQty = document.createElement('td');
+            tdQty.className = 'center';
+            tdQty.textContent = item.qtd;
 
-            const tdPreco = document.createElement('td');
-            tdPreco.textContent = 'R$ ' + item.preco.toLocaleString('pt-BR', {minimumFractionDigits: 2});
+            const tdPrice = document.createElement('td');
+            tdPrice.textContent = 'R$ ' + item.preco.toLocaleString('pt-BR', {minimumFractionDigits: 2});
 
             const tdTotal = document.createElement('td');
-            tdTotal.textContent = 'R$ ' + totalItem.toLocaleString('pt-BR', {minimumFractionDigits: 2});
+            tdTotal.textContent = 'R$ ' + itemTotal.toLocaleString('pt-BR', {minimumFractionDigits: 2});
 
             const tdBtn = document.createElement('td');
             tdBtn.className = 'center';
@@ -114,65 +146,66 @@ function recalcularPDV() {
             btn.type = 'button';
             btn.className = 'btn-remove-item';
             btn.textContent = '×';
-            btn.onclick = () => removerItemPDV(index);
+            btn.onclick = () => removePosItem(index);
             tdBtn.appendChild(btn);
 
-            tr.append(tdNome, tdQtd, tdPreco, tdTotal, tdBtn);
+            tr.append(tdName, tdQty, tdPrice, tdTotal, tdBtn);
             tbody.appendChild(tr);
         });
     }
 
-    const totalFinal = Math.max(0, (subtotal + frete) - desconto);
+    const totalFinal = Math.max(0, (subtotal + shipping) - discount);
     
-    const resSubtotal = document.getElementById('res_subtotal');
-    const totalExibicao = document.getElementById('total_final_exibicao');
+    const subtotalElement = document.getElementById('res_subtotal');
+    const totalDisplay = document.getElementById('total_final_exibicao');
 
-    if(resSubtotal) resSubtotal.innerText = `R$ ${subtotal.toLocaleString('pt-BR', {minimumFractionDigits: 2})}`;
-    if(totalExibicao) {
-        totalExibicao.innerText = `R$ ${totalFinal.toLocaleString('pt-BR', {minimumFractionDigits: 2})}`;
-        totalExibicao.dataset.valor = totalFinal;
+    if(subtotalElement) subtotalElement.innerText = `R$ ${subtotal.toLocaleString('pt-BR', {minimumFractionDigits: 2})}`;
+    if(totalDisplay) {
+        totalDisplay.innerText = `R$ ${totalFinal.toLocaleString('pt-BR', {minimumFractionDigits: 2})}`;
+        totalDisplay.dataset.valor = totalFinal;
     }
 }
 
-function removerItemPDV(index) {
-    itensVenda.splice(index, 1);
-    recalcularPDV();
+function removePosItem(index) {
+    cartItems.splice(index, 1);
+    recalculatePos();
 }
 
-function finalizarVendaPDV() {
-    const elementoTotal = document.getElementById('total_final_exibicao');
-    if(!elementoTotal) return;
+function finalizePosSale() {
+    const totalElement = document.getElementById('total_final_exibicao');
+    if(!totalElement) return;
 
-    // Lê o total do data-valor (número puro, sem formatação)
-    const totalFinal = parseFloat(elementoTotal.dataset.valor) || 0;
+    // Read the raw numeric total from data-valor (not the formatted text).
+    const totalFinal = parseFloat(totalElement.dataset.valor) || 0;
 
-    if (itensVenda.length === 0) {
+    if (cartItems.length === 0) {
         Swal.fire('Atenção', 'Adicione produtos ao carrinho antes de finalizar.', 'warning');
         return;
     }
 
-    const idCliente = document.getElementById('id_cliente')?.value || String(window.CLIENTE_AVULSO_ID);
-    const formaPgto = document.getElementById('forma_pagamento')?.value || 'Dinheiro';
-    const tipoVenda = document.getElementById('tipo_venda')?.value || 'Local';
-    const desconto = parseFloat(document.getElementById('desconto_geral')?.value || 0) || 0;
-    const emitirNota = document.getElementById('emitir_nota')?.checked ? 1 : 0;
+    const customerId = document.getElementById('id_cliente')?.value || String(window.WALK_IN_CUSTOMER_ID);
+    const paymentMethod = document.getElementById('forma_pagamento')?.value || 'Dinheiro';
+    const saleType = document.getElementById('tipo_venda')?.value || 'Local';
+    const discount = parseFloat(document.getElementById('desconto_geral')?.value || 0) || 0;
+    const issueInvoice = document.getElementById('emitir_nota')?.checked ? 1 : 0;
 
-    const divFiado = document.getElementById('div_vencimento_fiado');
-    const ehFiado = divFiado && !divFiado.className.includes('hidden');
-    if (ehFiado && idCliente === String(window.CLIENTE_AVULSO_ID)) {
+    const creditDueDateBox = document.getElementById('div_vencimento_fiado');
+    const isCreditSale = creditDueDateBox && !creditDueDateBox.className.includes('hidden');
+    if (isCreditSale && customerId === String(window.WALK_IN_CUSTOMER_ID)) {
         Swal.fire('Atenção', 'Venda a prazo (fiado) exige um cliente cadastrado, não pode ser "Consumidor Final".', 'warning');
         return;
     }
 
-    const dados = {
-        id_cliente: idCliente,
-        forma_pagamento: formaPgto,
-        tipo_venda: tipoVenda,
+    const payload = {
+        id_cliente: customerId,
+        forma_pagamento: paymentMethod,
+        tipo_venda: saleType,
         total: totalFinal,
-        desconto: desconto,
-        itens: itensVenda,
-        gerar_nf: emitirNota,
-        vencimento_fiado: ehFiado ? document.getElementById('vencimento_fiado')?.value : null,
+        desconto: discount,
+        itens: cartItems,
+        gerar_nf: issueInvoice,
+        orcamento_id: sourceQuoteId,
+        vencimento_fiado: isCreditSale ? document.getElementById('vencimento_fiado')?.value : null,
         entrega: {
             rua: document.getElementById('ent_logradouro')?.value || '',
             num: document.getElementById('ent_numero')?.value || '',
@@ -184,7 +217,7 @@ function finalizarVendaPDV() {
     fetch('action/processa_venda.php', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': window.CSRF_TOKEN },
-        body: JSON.stringify(dados)
+        body: JSON.stringify(payload)
     })
     .then(response => {
         if (!response.ok) throw new Error('Caminho não encontrado ou erro no servidor.');
@@ -192,21 +225,22 @@ function finalizarVendaPDV() {
     })
     .then(data => {
         if (data.sucesso) {
-            imprimirCupomSilencioso(data.venda_id);
-            Swal.fire('Sucesso!', 'Venda finalizada.', 'success').then(() => location.reload());
+            printReceiptSilently(data.venda_id);
+            // Reload a clean POS (drop ?orcamento=, the quote is already converted).
+            Swal.fire('Sucesso!', 'Venda finalizada.', 'success').then(() => { window.location.href = 'venda.php'; });
         } else {
             Swal.fire('Erro', data.mensagem || 'Erro ao processar', 'error');
         }
     })
     .catch(error => {
-        console.error('Erro detalhado:', error);
+        console.error('[pos] Failed to submit sale:', error);
         Swal.fire('Erro Crítico', 'Não foi possível falar com o servidor. Verifique o arquivo processa_venda.php', 'error');
     });
 }
-function imprimirCupomSilencioso(vendaId) {
+function printReceiptSilently(saleId) {
     const iframe = document.createElement('iframe');
     iframe.style.display = 'none';
-    iframe.src = 'imprimir_cupom.php?id=' + vendaId;
+    iframe.src = 'imprimir_cupom.php?id=' + saleId;
     document.body.appendChild(iframe);
 
     iframe.onload = function() {
@@ -218,39 +252,39 @@ function imprimirCupomSilencioso(vendaId) {
     };
 }
 
-// ===== LEITOR DE CÓDIGO DE BARRAS =====
+// ===== Barcode scanner (HID keyboard emulation) =====
 document.addEventListener('DOMContentLoaded', function() {
-    const inputCodigo = document.getElementById('input_codigo_barras');
-    if (!inputCodigo) return;
+    const barcodeInput = document.getElementById('input_codigo_barras');
+    if (!barcodeInput) return;
 
-    inputCodigo.focus();
+    barcodeInput.focus();
 
-    inputCodigo.addEventListener('keydown', function(e) {
+    barcodeInput.addEventListener('keydown', function(e) {
         if (e.key === 'Enter') {
             e.preventDefault();
-            const codigo = inputCodigo.value.trim();
-            inputCodigo.value = '';
-            if (codigo) {
-                buscarProdutoPorCodigoBarras(codigo);
+            const code = barcodeInput.value.trim();
+            barcodeInput.value = '';
+            if (code) {
+                findProductByBarcode(code);
             }
         }
     });
 
     document.addEventListener('click', function(e) {
         setTimeout(() => {
-            const ativo = document.activeElement;
-            const dentroDoSelect2 = e.target.closest('.select2-container, .select2-dropdown, .swal2-container');
-            const campoEditavel = ativo && ['INPUT', 'SELECT', 'TEXTAREA', 'BUTTON'].includes(ativo.tagName);
+            const isActive = document.activeElement;
+            const isInsideSelect2 = e.target.closest('.select2-container, .select2-dropdown, .swal2-container');
+            const isEditableField = isActive && ['INPUT', 'SELECT', 'TEXTAREA', 'BUTTON'].includes(isActive.tagName);
 
-            if (!campoEditavel && !dentroDoSelect2 && ativo !== inputCodigo) {
-                inputCodigo.focus();
+            if (!isEditableField && !isInsideSelect2 && isActive !== barcodeInput) {
+                barcodeInput.focus();
             }
         }, 0);
     });
 });
 
-function buscarProdutoPorCodigoBarras(codigo) {
-    fetch('api/get_produto_codigo_barras.php?codigo=' + encodeURIComponent(codigo))
+function findProductByBarcode(code) {
+    fetch('api/get_produto_codigo_barras.php?codigo=' + encodeURIComponent(code))
         .then(response => response.json())
         .then(data => {
             if (data.sucesso) {
@@ -261,18 +295,18 @@ function buscarProdutoPorCodigoBarras(codigo) {
                     return;
                 }
 
-                const index = itensVenda.findIndex(i => i.id == p.id);
+                const index = cartItems.findIndex(i => i.id == p.id);
                 if (index > -1) {
-                    itensVenda[index].qtd += 1;
+                    cartItems[index].qtd += 1;
                 } else {
-                    itensVenda.push({
+                    cartItems.push({
                         id: p.id,
                         nome: p.nome,
                         preco: parseFloat(p.preco) || 0,
                         qtd: 1
                     });
                 }
-                recalcularPDV();
+                recalculatePos();
 
                 const toastFeedback = Swal.mixin({
                     toast: true,
@@ -288,11 +322,11 @@ function buscarProdutoPorCodigoBarras(codigo) {
             }
         })
         .catch(error => {
-            console.error('Erro ao buscar código de barras:', error);
+            console.error('[pos] Barcode lookup failed:', error);
             Swal.fire('Erro', 'Não foi possível consultar o código de barras.', 'error');
         })
         .finally(() => {
-            const inputCodigo = document.getElementById('input_codigo_barras');
-            if (inputCodigo) inputCodigo.focus();
+            const barcodeInput = document.getElementById('input_codigo_barras');
+            if (barcodeInput) barcodeInput.focus();
         });
 }

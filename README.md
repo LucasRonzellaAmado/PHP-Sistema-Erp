@@ -1,190 +1,219 @@
 # NexusFlow ERP
 
-Sistema de Gestão Empresarial (ERP) desenvolvido em PHP para pequenos e médios negócios, cobrindo PDV/vendas, estoque, orçamentos, financeiro, cadastros e controle de acesso por usuário.
+NexusFlow is a web-based ERP for small and medium-sized retail businesses, written in plain PHP with a MySQL/MariaDB database. It covers point of sale, inventory, quotes, cash register control, accounts payable and receivable, purchasing, deliveries, management reports and role-based access control, with data isolation between companies (multi-tenant).
 
-Projeto pessoal, também utilizado como Trabalho de Conclusão de Curso (TCC).
+It is a personal project and also the subject of the author's undergraduate thesis in Computer Science.
 
----
-
-## Funcionalidades
-
-### Vendas e Atendimento
-- **PDV (Frente de Caixa)**: venda por busca de produto ou leitor de código de barras, desconto, entrega com taxa de frete, emissão de nota (flag), e pagamento em Dinheiro, Pix, Cartão de Débito/Crédito ou **Fiado** (com checagem de limite de crédito do cliente).
-- **Orçamentos**: criação de propostas comerciais, aprovação, cancelamento, conversão direta em venda (com baixa de estoque) e impressão em PDF.
-- **Entregas**: painel de despacho (define entregador) e conclusão de entregas em rota.
-- **Histórico de Vendas / Orçamentos**: filtro por período e status, reimpressão de cupom.
-
-### Caixa
-- Abertura e fechamento de turno, com conferência física (dinheiro/cartão/PIX) contra o valor esperado pelo sistema.
-- Lançamentos manuais de sangria (retirada) e suprimento (entrada).
-
-### Cadastros
-- **Clientes**: pessoa física/jurídica, endereço, limite de crédito, histórico de compras e saldo devedor (fiado em aberto).
-- **Fornecedores**: dados fiscais, endereço, contato e dados bancários/PIX.
-- **Estoque**: cadastro completo de produto (preços, tributação, fornecedor, categoria/marca, lote/validade), desativação (sem apagar histórico de vendas).
-- **Categorias, Marcas e Formas de Pagamento**: cadastros mestres para evitar texto livre inconsistente.
-
-### Compras e Financeiro
-- **Pedido de Compra**: monta pedido a partir dos produtos de um fornecedor; gera automaticamente uma conta a pagar.
-- **Contas a Pagar / Contas a Receber**: lançamento manual, filtro por status (pendente/atrasado/pago), baixa com um clique.
-
-### Fiscal
-- Gestão interna de notas fiscais (status, filtro, cancelamento com motivo, exportação de XMLs em lote). **Não emite nota fiscal real junto à SEFAZ** — isso exige certificado digital e contratação de um provedor homologado (ex.: Focus NFe, PlugNotas), fora do escopo deste projeto.
-
-### Relatórios Gerenciais
-- Curva ABC de produtos, comissão de vendedores (% configurável), estoque valorizado, ranking de clientes e DRE simplificado.
-
-### Administração
-- **Usuários e Permissões**: 5 níveis de acesso (Administrador, Gerente, Vendedor, Caixa, Estoque), cada um vendo só as telas relevantes ao seu papel.
-- **Meu Perfil**: qualquer usuário troca a própria senha.
-- **Auditoria**: log de ações sensíveis (login, vendas, financeiro, alterações de cadastro) com filtro por usuário/ação.
+> The user interface is in Brazilian Portuguese. Source code, comments and logs are in English.
 
 ---
 
-## Tecnologias
+## Table of Contents
 
-- **Backend**: PHP 8.x, MySQL/MariaDB via `mysqli` (prepared statements)
-- **Frontend**: HTML5, CSS3, JavaScript (vanilla + SweetAlert2, Select2 e Chart.js via CDN)
-- **Sem framework e sem gerenciador de dependências** (não usa Composer) — projeto propositalmente enxuto, cada página é um arquivo PHP autocontido
+- [Features](#features)
+- [Tech Stack](#tech-stack)
+- [Project Structure](#project-structure)
+- [Security](#security)
+- [Getting Started](#getting-started)
+- [Production Deployment](#production-deployment)
+- [Known Limitations](#known-limitations)
+- [Changelog](#changelog)
+- [Author](#author)
 
 ---
 
-## Estrutura do Projeto
+## Features
+
+### Sales
+- **Point of Sale (PDV):** product search or barcode scanner input, discounts, delivery with shipping fee, and payment by cash, Pix, debit/credit card or **store credit** ("fiado"), with customer credit limit checks.
+- **Quotes:** create, approve and cancel quotes, print them as PDF, and open any pending quote in the POS with customer and items preloaded. The quote is approved in the same transaction that records the sale.
+- **Deliveries:** dispatch board (assign a courier) and delivery completion.
+- **Sales and quote history:** filters by period and status, receipt reprint.
+
+### Cash Register
+- Shift opening and closing, comparing the physically counted amounts (cash, card, Pix) with the amount expected by the system.
+- Manual cash withdrawals and deposits.
+
+### Master Data
+- **Customers:** individuals and companies, address, credit limit, purchase history and outstanding balance.
+- **Suppliers:** tax data, address, contacts and bank/Pix details.
+- **Products:** prices, tax fields, supplier, category, brand, batch and expiry date. Products are deactivated instead of deleted, so sales history is preserved.
+- **Categories, brands and payment methods:** managed lists instead of free text.
+
+### Purchasing and Finance
+- **Purchase orders:** built from a supplier's product list; an account payable is created automatically.
+- **Accounts payable and receivable:** manual entries, status filters (pending, overdue, paid) and one-click settlement.
+
+### Invoices (internal control)
+- Invoice status management, cancellation with reason and batch XML export. **The system does not issue electronic invoices with the Brazilian tax authority (SEFAZ)**; that requires a digital certificate and an accredited provider and is out of scope.
+
+### Reports
+- ABC product curve, sales commissions (configurable rate), stock valuation, customer ranking and a simplified income statement.
+
+### Administration
+- **Users and roles:** five roles (`admin`, `gerente`, `vendedor`, `caixa`, `estoque`); each role only sees the screens it needs. A `super_admin` role manages companies.
+- **Profile:** password change.
+- **Audit log:** sensitive actions (logins, failed logins, sales, quotes, cash register, finance, invoices and master data changes) with user, IP, timestamp and details. Available to `admin` and `gerente`.
+
+---
+
+## Tech Stack
+
+| Layer | Technology |
+|---|---|
+| Backend | PHP 8.0+ with `mysqli` (prepared statements) |
+| Database | MySQL / MariaDB |
+| Frontend | HTML5, CSS3, vanilla JavaScript |
+| Libraries (CDN) | SweetAlert2 11, Select2 4.1.0-rc.0, Chart.js, jQuery 3.6 |
+| Web server | Nginx (reverse proxy + PHP-FPM), Apache or IIS |
+
+No framework and no dependency manager are used. Each page is a self-contained PHP file, which keeps the project small and easy to follow.
+
+---
+
+## Project Structure
 
 ```
-├── action/            # Endpoints de ação (login/logout, processar venda, etc.)
-├── api/               # Endpoints JSON/AJAX (fetch), consumidos pelo JS das telas
-├── include/           # Núcleo compartilhado: conexão, sessão, auth, CSRF, auditoria, sidebar
-├── assents/           # CSS, JS e imagens (assets)
-├── migrations/        # Scripts SQL para criar/corrigir tabelas
-├── *.php (raiz)       # Páginas do sistema (uma por funcionalidade)
-└── .env.example       # Modelo do .env
+.
+├── action/          # Form/action endpoints (logout, sale processing, delivery status)
+├── api/             # JSON endpoints consumed by the front-end via fetch()
+├── include/         # Shared core: database, session, auth guard, CSRF, audit log, sidebar
+├── assents/         # CSS, JavaScript and images
+├── migrations/      # SQL migrations (idempotent)
+├── deploy/          # Sample web server configuration
+├── *.php            # Application pages, one per feature
+└── .env.example     # Environment template
 
-../.env                # Credenciais do banco — fica FORA desta pasta, um nível acima
+../.env              # Database credentials, stored OUTSIDE the web root
 ```
 
-Nível de acesso de cada página é sempre checado no próprio arquivo PHP (`$_SESSION['nivel']`), nunca só escondido no menu.
+Database tables, columns and file names are in Portuguese for backward compatibility with existing installations.
+
+Every protected page checks the user's role on the server (`$_SESSION['nivel']`); hiding a menu entry is never the only access control.
 
 ---
 
-## Segurança implementada
+## Security
 
-- Senhas com `password_hash`/`password_verify` (bcrypt), com migração automática de contas antigas em texto puro no primeiro login
-- Prepared statements (mysqli) em praticamente todo o sistema
-- Token CSRF em todos os formulários e chamadas `fetch()` que alteram dados
-- Bloqueio por tentativas de login (5 tentativas / 1 minuto)
-- Sessão com cookies `HttpOnly`, `SameSite` e `Secure` (quando em HTTPS)
-- Nível de acesso e status (ativo/inativo) do usuário são revalidados contra o banco a cada requisição — desativar ou rebaixar uma conta encerra o acesso dela na hora, sem precisar esperar o logout
-- Preço e estoque de uma venda **sempre revalidados no servidor** contra o banco — nunca aceita o valor que o navegador enviar
-- `.env` fica fora da pasta pública do site (um nível acima), e `.htaccess`/`web.config` bloqueiam acesso direto a `.git`, `migrations/` e outros arquivos internos
-- Log de auditoria das ações mais sensíveis
+- Passwords hashed with `password_hash` / `password_verify` (bcrypt), minimum length of 8 characters. Legacy plain-text passwords are upgraded on the next successful login; a stored hash can never be used as a password.
+- Prepared statements for all queries that receive user input. The remaining direct queries only interpolate integer-cast values or constants.
+- CSRF protection (synchronizer token) on every form and on every `fetch()` call that changes data.
+- Login throttling stored server-side: 5 failed attempts from the same IP or for the same login within 15 minutes block new attempts. Unknown logins take the same time to reject as wrong passwords.
+- Session cookies with `HttpOnly`, `SameSite=Lax` and `Secure` when served over HTTPS; strict session mode, session id and CSRF token regenerated on login, 2-hour idle timeout.
+- Security headers on every response: `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy` and a restrictive `Content-Security-Policy` (frame-ancestors, base-uri, form-action, object-src). `X-Powered-By` is removed and `display_errors` is forced off.
+- User role and account/company status are re-validated against the database on every request, so deactivated accounts lose access immediately.
+- Sale and purchase prices and stock levels are always recalculated on the server.
+- Multi-tenant isolation: every business table has an `empresa_id` column and queries filter by the logged-in user's company.
+- `.env` lives outside the web root. `.htaccess` (Apache), `web.config` (IIS) and `deploy/nginx-nexusflow.conf` (Nginx) deny access to hidden files, `include/`, `migrations/`, `deploy/` and internal file types.
+- Audit log of sensitive actions.
+
+Open items: systematic XSS review of every output, server-side validation of every form field, automated database backups and HTTPS in production.
 
 ---
 
-## Instalação
+## Getting Started
 
-### Requisitos
-- PHP 8.0 ou superior, com extensão `mysqli`
-- MySQL ou MariaDB
-- Servidor web (Apache/XAMPP/WAMP) **ou** o servidor embutido do PHP para testes locais
+### Requirements
+- PHP 8.0 or newer with the `mysqli` extension
+- MySQL or MariaDB
+- A web server (Nginx + PHP-FPM, Apache/XAMPP/WAMP) or PHP's built-in server for local testing
 
-### Passo a passo
+### Installation
 
-1. Clone o repositório:
-   ```
+1. Clone the repository:
+   ```bash
    git clone https://github.com/LucasRonzellaAmado/Erp_System.git
    ```
 
-2. Copie `.env.example` para `.env`, preencha os dados do seu banco e coloque o arquivo **um nível acima** da pasta do projeto (fora da raiz servida pelo site, para nunca ficar acessível pelo navegador):
-   ```
+2. Copy `.env.example` to `.env`, fill in your database credentials and place the file **one level above** the project directory, so it is never served by the web server:
+   ```ini
    DB_HOST=localhost
-   DB_USER=usuario_do_banco
-   DB_PASS=senha_do_banco
+   DB_USER=db_user
+   DB_PASS=db_password
    DB_NAME=erp
    DB_PORT=3306
    ```
-   Ou seja, se o projeto está em `/var/www/meu-erp/`, o `.env` deve ficar em `/var/www/.env`.
+   Example: project in `/var/www/erp/`, `.env` in `/var/www/.env`.
 
-3. Rode as migrações no seu banco (crie o schema base do ERP conforme seu ambiente e, em seguida, rode o script consolidado deste projeto):
+3. Run the migrations, in order, on top of the base schema (`usuarios`, `clientes`, `estoque`, `vendas`, ...). In DBeaver use **Execute SQL Script** (Alt+X):
    ```
-   migrations/000_RODAR_TUDO.sql
+   migrations/000_RODAR_TUDO.sql            # 001-005: master data, finance, audit log, purchase orders
+   migrations/006_indices_performance.sql   # indexes
+   migrations/007_multi_tenant.sql          # companies table and empresa_id on every business table
+   migrations/008_fechamento_caixa_auditoria.sql  # cash register closing columns, audit log safeguards
    ```
-   Isso cria as tabelas de cadastros mestres, financeiro, auditoria e pedido de compra que o sistema usa além do schema principal (`usuarios`, `clientes`, `estoque`, `vendas`, etc.).
+   All migrations are idempotent and can be re-run safely.
 
-4. Suba o sistema:
-   - **Teste rápido local**: `php -S localhost:8000` na raiz do projeto e acesse `http://localhost:8000/login.php`
-   - **Apache/XAMPP/WAMP**: copie a pasta do projeto para o diretório do servidor (ex.: `C:\wamp64\www\`) e acesse `http://localhost/PHP-Sistema-Erp/login.php`
+4. Start the application:
+   - **Local:** run `php -S localhost:8000` in the project root and open `http://localhost:8000/login.php`.
+   - **Apache/WAMP/XAMPP:** copy the project into the server directory and open `/login.php`.
 
-4b. Rode também `migrations/007_multi_tenant.sql` (multi-empresa). Ela cria a tabela `empresas`, adiciona `empresa_id` em todas as tabelas de negócio e promove o usuário `admin` (id 1) a `super_admin`.
+### Multi-tenancy
 
-5. Multi-empresa: o usuário `super_admin` só enxerga a tela **Empresas**, onde cadastra cada empresa nova (dados + login/senha do admin dela); o sistema cria sozinho as formas de pagamento padrão e o cliente "Consumidor Final" da empresa. Cada empresa enxerga apenas os próprios dados. O login (`usuarios.usuario`) é único no sistema inteiro.
-
----
-
-## Deploy em produção
-
-1. Suba para o servidor **somente o conteúdo desta pasta** (sem `.git`, sem `*.sql`, sem `*.bak`). É a raiz pública do site.
-2. Coloque o `.env` **um nível acima** da raiz pública (ex.: raiz em `/var/www/erp/`, `.env` em `/var/www/.env`). Sem ele o sistema não conecta.
-3. No banco de produção, rode em ordem `migrations/000_RODAR_TUDO.sql` e depois `migrations/007_multi_tenant.sql`.
-4. Troque todas as senhas de teste antes de liberar o acesso.
-5. No `php.ini` do servidor use `display_errors = Off` e `log_errors = On`, para o usuário não ver mensagens de erro do PHP.
-6. Use HTTPS. Com HTTPS o cookie de sessão já sai com a flag `Secure`.
+Migration 007 promotes the user with id 1 to `super_admin`. That user only sees the **Empresas** screen, where each new company is created together with its first `admin` user. Default payment methods and a walk-in customer ("Consumidor Final") are created automatically. Logins (`usuarios.usuario`) are unique across all companies.
 
 ---
 
-## Limitações conhecidas
+## Production Deployment
 
-Este sistema **não é** um substituto para um ERP fiscal/contábil completo. Ficam fora do escopo:
-- Emissão real de nota fiscal eletrônica (exige certificado digital + provedor homologado com a SEFAZ)
-- Folha de pagamento / RH
-- Contabilidade formal (livros fiscais, SPED)
-- Multi-filial (várias lojas de uma mesma empresa compartilhando estoque)
-
----
-
-## Status do Projeto
-
-Em desenvolvimento ativo.
-
----
-
-## Histórico de Melhorias
-
-**Auditoria de segurança e correções críticas**
-- Corrigidas vulnerabilidades de SQL Injection (`fiscal.php`, `historico-orcamento.php`, `caixa.php`)
-- Senhas migradas de texto puro para hash bcrypt, com migração automática e transparente no login
-- Preço e estoque de venda passaram a ser sempre revalidados no servidor (antes o navegador podia enviar qualquer valor)
-- Controle de acesso por nível adicionado em páginas que só verificavam login, sem checar o papel do usuário
-- Corrigido XSS armazenado em cerca de 15 pontos do sistema
-- Removidos arquivos de debug (`teste_*.php`) que alteravam dados de produção sem exigir login
-
-**Funcionalidades que estavam quebradas e foram corrigidas**
-- Salvar orçamento, salvar pedido de compra, cancelar nota fiscal e excluir produto não tinham endpoint implementado
-- Cadastro de cliente nunca funcionou (inseria numa coluna que não existe no banco: `city` em vez de `cidade`)
-- Tabelas `pedidos_compra` e `pedido_compra_itens` nunca existiram no banco — por isso Pedido de Compra nunca funcionou
-- Editar um produto no estoque apagava silenciosamente cerca de 20 campos (formulário incompleto vs. UPDATE completo)
-- Fornecedor recém-cadastrado nunca aparecia no Pedido de Compra (inconsistência de status)
-
-**Segurança em profundidade**
-- Token CSRF implementado em todos os formulários e chamadas AJAX que alteram dados
-- Bloqueio de tentativas de login, cookies de sessão seguros (`HttpOnly`/`SameSite`)
-
-**Novos módulos**
-- Usuários e Permissões, Financeiro (Contas a Pagar/Receber com integração ao PDV via venda "Fiado"), Cadastros Mestres (Categorias/Marcas/Formas de Pagamento), Relatórios Gerenciais e Log de Auditoria
+1. Deploy **only the project files** (no `.git`, `*.sql` or backups) as the web root.
+2. Place `.env` one level above the web root. Never keep a copy inside it.
+3. Run the migrations listed above.
+4. **Nginx:** Nginx ignores `.htaccess`. Add the rules from `deploy/nginx-nexusflow.conf` to your `server { }` block, then:
+   ```bash
+   sudo nginx -t && sudo systemctl reload nginx
+   curl -I http://YOUR_SERVER/.env   # must return 403 or 404
+   ```
+   If a `.env` was ever reachable from the browser, delete the copy inside the web root and rotate the database password.
+5. Replace every test password before going live.
+6. In `php.ini`, set `display_errors = Off` and `log_errors = On`. Application errors are written to the PHP error log with a component prefix such as `[sale]`, `[cash-register]`, `[company]` or `[audit]`.
+7. Serve the application over HTTPS; the session cookie then carries the `Secure` flag automatically.
+8. Keep PHP on a supported, fully patched release and run it through PHP-FPM. Never expose `php-cgi` directly, especially on Windows (CVE-2024-4577 allowed remote code execution through PHP-CGI argument injection).
 
 ---
 
-## Objetivo do Projeto
+## Known Limitations
 
-- Aplicar conceitos de desenvolvimento web full-stack
-- Praticar modelagem de banco de dados
-- Construir um sistema ERP funcional de ponta a ponta
-- Implementar autenticação, controle de acesso e boas práticas de segurança
-- Servir como Trabalho de Conclusão de Curso (TCC)
+NexusFlow is not a replacement for a full fiscal/accounting ERP. Out of scope:
+- Electronic invoice issuance (NF-e / NFC-e) with SEFAZ
+- Payroll and HR
+- Statutory accounting (fiscal books, SPED)
+- Multiple branches sharing the same inventory
+
+The system has not yet been validated in production by a real retail business.
 
 ---
 
-## Autor
+## Changelog
 
-Lucas Amado
-Estudante de Ciência da Computação
+**Bug fixes**
+- Cash register closing returned HTTP 500 (missing columns) and stored the counted amount multiplied by 100.
+- Company creation could hang; the walk-in customer insert referenced a non-existent column. Database errors are now reported to the user and logged.
+- "Generate sale" from a quote now opens the POS with the quote preloaded instead of converting it silently.
+- Audit log: available to managers, missing actions added, insert failures logged instead of silently ignored.
+- Nginx configuration to block `/.env`, `/.git` and internal directories.
+
+**Security hardening**
+- Fixed SQL injection in `fiscal.php`, `historico-orcamento.php` and `caixa.php`.
+- Migrated plain-text passwords to bcrypt with transparent upgrade on login.
+- Server-side revalidation of prices and stock on every sale.
+- Role checks added to pages that previously only checked authentication.
+- Fixed stored XSS in about 15 places.
+- Removed debug scripts that modified data without authentication.
+- CSRF tokens, login throttling and hardened session cookies.
+
+**Previously broken features**
+- Saving quotes and purchase orders, cancelling invoices and deleting products had no backend endpoint.
+- Customer registration inserted into a non-existent column.
+- Purchase order tables did not exist in the database.
+- Editing a product silently cleared about 20 fields.
+- Newly created suppliers never appeared in purchase orders.
+
+**New modules**
+- Users and roles, accounts payable/receivable (integrated with POS credit sales), master data, management reports, audit log and multi-tenancy.
+
+---
+
+## Author
+
+**Lucas Ronzella Amado** — Computer Science undergraduate, FAM – Faculdade de Americana.

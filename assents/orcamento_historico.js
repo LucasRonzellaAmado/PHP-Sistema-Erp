@@ -1,62 +1,40 @@
 document.addEventListener('DOMContentLoaded', function() {
-    let orcamentoAtualId = null;
+    let currentQuoteId = null;
     const modal = document.getElementById('modalDetalhes');
-    const conteudo = document.getElementById('conteudoModal');
-    const btnFechar = document.getElementById('btn-fechar-js');
-    const btnImprimir = document.getElementById('btn-imprimir-js');
-    const btnsView = document.querySelectorAll('.btn-view');
+    const content = document.getElementById('conteudoModal');
+    const closeBtn = document.getElementById('btn-fechar-js');
+    const printBtn = document.getElementById('btn-imprimir-js');
+    const viewButtons = document.querySelectorAll('.btn-view');
 
-    btnsView.forEach(btn => {
+    viewButtons.forEach(btn => {
         btn.onclick = function() {
             const id = this.getAttribute('data-id');
-            verDetalhes(id);
+            showDetails(id);
         };
     });
 
-    function verDetalhes(id) {
-        orcamentoAtualId = id;
+    function showDetails(id) {
+        currentQuoteId = id;
         modal.style.display = 'block';
-        conteudo.innerHTML = '<p style="text-align:center;">Carregando detalhes...</p>';
+        content.innerHTML = '<p style="text-align:center;">Carregando detalhes...</p>';
         
         fetch('api/get_orcamento.php?id=' + id)
         .then(r => r.text())
         .then(html => {
-            conteudo.innerHTML = html;
+            content.innerHTML = html;
         })
         .catch(err => {
-            conteudo.innerHTML = '<p style="color:red">Erro ao carregar dados.</p>';
+            content.innerHTML = '<p style="color:red">Erro ao carregar dados.</p>';
         });
     }
 
-    window.converterEmVenda = function(id) {
-        Swal.fire({
-            title: 'Converter em venda?',
-            text: 'Isso vai gerar uma venda com os itens deste orçamento e baixar o estoque.',
-            icon: 'question',
-            showCancelButton: true,
-            confirmButtonText: 'Sim, converter',
-            cancelButtonText: 'Cancelar'
-        }).then((result) => {
-            if (!result.isConfirmed) return;
-            fetch('api/converter_orcamento_venda.php', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': window.CSRF_TOKEN },
-                body: JSON.stringify({ id })
-            })
-            .then(r => r.json())
-            .then(data => {
-                if (data.success) {
-                    Swal.fire('Sucesso!', 'Venda #' + data.venda_id + ' gerada.', 'success')
-                        .then(() => location.reload());
-                } else {
-                    Swal.fire('Erro', data.message || 'Não foi possível converter.', 'error');
-                }
-            })
-            .catch(() => Swal.fire('Erro', 'Falha na conexão.', 'error'));
-        });
+    window.convertToSale = function(id) {
+        // Open the POS with the quote customer and items preloaded;
+        // the quote is only approved once the sale is completed there.
+        window.location.href = 'venda.php?orcamento=' + encodeURIComponent(id);
     };
 
-    window.cancelarOrcamento = function(id) {
+    window.cancelQuote = function(id) {
         Swal.fire({
             title: 'Cancelar orçamento?',
             icon: 'warning',
@@ -83,14 +61,14 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     };
 
-    btnFechar.onclick = function() {
+    closeBtn.onclick = function() {
         modal.style.display = 'none';
-        orcamentoAtualId = null;
+        currentQuoteId = null;
     };
 
-    btnImprimir.onclick = function() {
-        if(orcamentoAtualId) {
-            window.open('imprimir_orcamento.php?id=' + orcamentoAtualId, '_blank');
+    printBtn.onclick = function() {
+        if(currentQuoteId) {
+            window.open('imprimir_orcamento.php?id=' + currentQuoteId, '_blank');
         }
     };
 

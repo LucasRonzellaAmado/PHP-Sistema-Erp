@@ -7,15 +7,15 @@ CREATE PROCEDURE _add_index_if_missing(
     IN p_ddl   VARCHAR(255)
 )
 BEGIN
-    DECLARE v_existe INT DEFAULT 0;
+    DECLARE v_exists INT DEFAULT 0;
 
-    SELECT COUNT(*) INTO v_existe
+    SELECT COUNT(*) INTO v_exists
     FROM information_schema.STATISTICS
     WHERE TABLE_SCHEMA = DATABASE()
       AND TABLE_NAME = p_table
       AND INDEX_NAME = p_index;
 
-    IF v_existe = 0 THEN
+    IF v_exists = 0 THEN
         SET @sqlstmt = p_ddl;
         PREPARE stmt FROM @sqlstmt;
         EXECUTE stmt;

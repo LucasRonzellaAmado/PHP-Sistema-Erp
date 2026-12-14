@@ -1,29 +1,29 @@
 document.addEventListener('DOMContentLoaded', function() {
-    const inputsMoeda = document.querySelectorAll('.c-input');
-    const saldoEsperado = parseFloat(document.getElementById('esperado-js').dataset.valor);
-    const btnAbrirModal = document.getElementById('btn-abrir-modal');
-    const btnFecharModal = document.getElementById('btn-fechar-modal');
-    const btnConfirmar = document.getElementById('btn-enviar-fechamento');
+    const currencyInputs = document.querySelectorAll('.c-input');
+    const expectedBalance = parseFloat(document.getElementById('esperado-js').dataset.valor);
+    const openModalBtn = document.getElementById('btn-abrir-modal');
+    const closeModalBtn = document.getElementById('btn-fechar-modal');
+    const confirmBtn = document.getElementById('btn-enviar-fechamento');
     const modal = document.getElementById('modalConfirmacao');
 
-    inputsMoeda.forEach(input => {
+    currencyInputs.forEach(input => {
         input.addEventListener('input', function() {
-            mascaraMoeda(this);
-            calcularTotal();
+            applyCurrencyMask(this);
+            calculateTotal();
         });
         input.addEventListener('click', function() { this.select(); });
     });
 
-    function mascaraMoeda(campo) {
-        let valor = campo.value.replace(/\D/g, "");
-        if (valor === "") valor = "0";
-        let valorDecimal = (parseFloat(valor) / 100).toFixed(2);
-        campo.value = valorDecimal.replace(".", ",").replace(/(\d)(?=(\d{3})+(?!\d))/g, "$1.");
+    function applyCurrencyMask(field) {
+        let digits = field.value.replace(/\D/g, "");
+        if (digits === "") digits = "0";
+        let decimalValue = (parseFloat(digits) / 100).toFixed(2);
+        field.value = decimalValue.replace(".", ",").replace(/(\d)(?=(\d{3})+(?!\d))/g, "$1.");
     }
 
-    function calcularTotal() {
+    function calculateTotal() {
         let total = 0;
-        inputsMoeda.forEach(input => {
+        currencyInputs.forEach(input => {
             let val = parseFloat(input.value.replace(/\./g, "").replace(",", "."));
             total += isNaN(val) ? 0 : val;
         });
@@ -33,40 +33,40 @@ document.addEventListener('DOMContentLoaded', function() {
 
         const status = document.getElementById('status-conferencia');
         status.style.display = 'block';
-        const dif = total - saldoEsperado;
+        const difference = total - expectedBalance;
 
-        if (Math.abs(dif) < 0.01) {
+        if (Math.abs(difference) < 0.01) {
             status.className = 'status-batido';
             status.innerHTML = '<i class="bi bi-check-circle"></i> CAIXA CONFERIDO E BATIDO';
         } else {
-            status.className = dif > 0 ? 'status-sobra' : 'status-falta';
-            status.innerHTML = (dif > 0 ? '<i class="bi bi-exclamation-triangle"></i> SOBRA: ' : '<i class="bi bi-x-circle"></i> FALTA: ') + 'R$ ' + Math.abs(dif).toLocaleString('pt-BR', {minimumFractionDigits: 2});
+            status.className = difference > 0 ? 'status-sobra' : 'status-falta';
+            status.innerHTML = (difference > 0 ? '<i class="bi bi-exclamation-triangle"></i> SOBRA: ' : '<i class="bi bi-x-circle"></i> FALTA: ') + 'R$ ' + Math.abs(difference).toLocaleString('pt-BR', {minimumFractionDigits: 2});
         }
     }
 
-    btnAbrirModal.onclick = function() {
-        const totalContado = document.getElementById('display-total').innerText;
-        const valorFinal = parseFloat(document.getElementById('valor_total_final').value);
-        const dif = valorFinal - saldoEsperado;
+    openModalBtn.onclick = function() {
+        const countedTotal = document.getElementById('display-total').innerText;
+        const finalValue = parseFloat(document.getElementById('valor_total_final').value);
+        const difference = finalValue - expectedBalance;
         
-        let msg = `Você contou um total de <strong>${totalContado}</strong>.`;
-        if (Math.abs(dif) > 0.01) {
-            msg += `<br><span style="color:#dc2626">Diferença de R$ ${Math.abs(dif).toLocaleString('pt-BR', {minimumFractionDigits: 2})}</span>`;
+        let msg = `Você contou um total de <strong>${countedTotal}</strong>.`;
+        if (Math.abs(difference) > 0.01) {
+            msg += `<br><span style="color:#dc2626">Diferença de R$ ${Math.abs(difference).toLocaleString('pt-BR', {minimumFractionDigits: 2})}</span>`;
         }
         
         document.getElementById('m-resumo').innerHTML = msg;
         modal.style.display = 'flex';
     };
 
-    btnFecharModal.onclick = () => modal.style.display = 'none';
+    closeModalBtn.onclick = () => modal.style.display = 'none';
 
-    btnConfirmar.onclick = function() {
+    confirmBtn.onclick = function() {
         const form = document.getElementById('formFechamento');
-        const inputHidden = document.createElement('input');
-        inputHidden.type = 'hidden';
-        inputHidden.name = 'confirmar_fechamento';
-        inputHidden.value = '1';
-        form.appendChild(inputHidden);
+        const hiddenInput = document.createElement('input');
+        hiddenInput.type = 'hidden';
+        hiddenInput.name = 'confirmar_fechamento';
+        hiddenInput.value = '1';
+        form.appendChild(hiddenInput);
         form.submit();
     };
 });

@@ -1,6 +1,5 @@
 <?php
 require_once '../include/auth.php';
-require_once '../include/conexao.php';
 
 header('Content-Type: application/json');
 
@@ -15,11 +14,11 @@ if ($id > 0) {
     $stmt = $mysql->prepare("SELECT id, nome, preco_custo, quantidade FROM estoque WHERE id_fornecedor = ? AND status = 'ATIVO' AND empresa_id = ?");
     $stmt->bind_param("ii", $id, $_SESSION['empresa_id']);
     $stmt->execute();
-    $res = $stmt->get_result();
+    $result = $stmt->get_result();
     
-    $produtos = [];
-    while($p = $res->fetch_assoc()) {
-        $produtos[] = [
+    $products = [];
+    while($p = $result->fetch_assoc()) {
+        $products[] = [
             'id' => $p['id'],
             'nome' => $p['nome'],
             'preco_custo' => $p['preco_custo'],
@@ -27,7 +26,7 @@ if ($id > 0) {
         ];
     }
     
-    echo json_encode($produtos);
+    echo json_encode($products);
 } else {
     echo json_encode([]);
 }

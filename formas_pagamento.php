@@ -1,28 +1,28 @@
 <?php
 require_once 'include/auth.php';
-require_once 'include/conexao.php';
 
 if (!isset($_SESSION['nivel']) || strtolower($_SESSION['nivel']) !== 'admin') {
     header("Location: home.php?erro=sem_permissao");
     exit;
 }
 
-$erro = '';
+$error = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['nova_forma'])) {
     csrf_verify_form();
 
-    $nome = trim($_POST['nome'] ?? '');
-    $permite_prazo = isset($_POST['permite_prazo']) ? 1 : 0;
+    $name = trim($_POST['nome'] ?? '');
+    $allowsCredit = isset($_POST['permite_prazo']) ? 1 : 0;
 
-    if ($nome === '') {
-        $erro = 'Informe o nome da forma de pagamento.';
+    if ($name === '') {
+        $error = 'Informe o nome da forma de pagamento.';
     } else {
         $stmt = $mysql->prepare("INSERT INTO formas_pagamento (nome, permite_prazo, status, empresa_id) VALUES (?, ?, 1, ?)");
-        $stmt->bind_param("sii", $nome, $permite_prazo, $_SESSION['empresa_id']);
+        $stmt->bind_param("sii", $name, $allowsCredit, $_SESSION['empresa_id']);
         if (!$stmt->execute()) {
-            $erro = ($mysql->errno === 1062) ? 'Já existe uma forma de pagamento com esse nome.' : 'Erro ao salvar.';
+            $error = ($mysql->errno === 1062) ? 'Já existe uma forma de pagamento com esse nome.' : 'Erro ao salvar.';
         } else {
+            audit_log($mysql, 'forma_pagamento_criada', 'formas_pagamento', $mysql->insert_id, "Nome: $name");
             header("Location: formas_pagamento.php?sucesso=1");
             exit;
         }
@@ -33,23 +33,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['editar_id'])) {
     csrf_verify_form();
 
     $id = intval($_POST['editar_id']);
-    $nome = trim($_POST['nome_edit'] ?? '');
+    $name = trim($_POST['nome_edit'] ?? '');
     $status = ($_POST['status_edit'] ?? '1') === '1' ? 1 : 0;
-    $permite_prazo = isset($_POST['permite_prazo_edit']) ? 1 : 0;
+    $allowsCredit = isset($_POST['permite_prazo_edit']) ? 1 : 0;
 
-    if ($nome !== '') {
+    if ($name !== '') {
         $stmt = $mysql->prepare("UPDATE formas_pagamento SET nome = ?, permite_prazo = ?, status = ? WHERE id = ? AND empresa_id = ?");
-        $stmt->bind_param("siiii", $nome, $permite_prazo, $status, $id, $_SESSION['empresa_id']);
-        $stmt->execute();
+        $stmt->bind_param("siiii", $name, $allowsCredit, $status, $id, $_SESSION['empresa_id']);
+        if ($stmt->execute()) {
+            audit_log($mysql, 'forma_pagamento_editada', 'formas_pagamento', $id, "Nome: $name, status: $status");
+        }
     }
     header("Location: formas_pagamento.php?sucesso=1");
     exit;
 }
 
-$stmt_lista = $mysql->prepare("SELECT id, nome, permite_prazo, status FROM formas_pagamento WHERE empresa_id = ? ORDER BY nome ASC");
-$stmt_lista->bind_param("i", $_SESSION['empresa_id']);
-$stmt_lista->execute();
-$res = $stmt_lista->get_result();
+$stmtList = $mysql->prepare("SELECT id, nome, permite_prazo, status FROM formas_pagamento WHERE empresa_id = ? ORDER BY nome ASC");
+$stmtList->bind_param("i", $_SESSION['empresa_id']);
+$stmtList->execute();
+$result = $stmtList->get_result();
 ?>
 <!DOCTYPE html>
 <html lang="pt-br">
@@ -78,7 +80,7 @@ $res = $stmt_lista->get_result();
 
         <div class="card-erp" style="max-width:500px;">
             <h3 style="margin-bottom:15px;">Nova Forma de Pagamento</h3>
-            <?php if ($erro): ?><p style="color:#dc2626;"><?= htmlspecialchars($erro) ?></p><?php endif; ?>
+            <?php if ($error): ?><p style="color:#dc2626;"><?= htmlspecialchars($error) ?></p><?php endif; ?>
             <form method="post">
                 <?php csrf_field(); ?>
                 <div style="display:flex; gap:10px; align-items:center;">
@@ -94,14 +96,14 @@ $res = $stmt_lista->get_result();
                 <table class="table-erp">
                     <thead><tr><th>Nome</th><th>Permite Prazo</th><th>Status</th><th>Ações</th></tr></thead>
                     <tbody>
-                        <?php if ($res->num_rows > 0): ?>
-                            <?php while ($row = $res->fetch_assoc()): ?>
+                        <?php if ($result->num_rows > 0): ?>
+                            <?php while ($row = $result->fetch_assoc()): ?>
                             <tr>
                                 <td><?= htmlspecialchars($row['nome']) ?></td>
                                 <td><?= $row['permite_prazo'] ? 'Sim' : 'Não' ?></td>
                                 <td><span class="status-dot <?= $row['status'] ? 'status-active' : 'status-inactive' ?>"><?= $row['status'] ? 'ATIVO' : 'INATIVO' ?></span></td>
                                 <td class="actions-cell">
-                                    <button class="btn-edit" title="Editar" onclick='abrirEdicao(<?= json_encode(["id"=>$row["id"],"nome"=>$row["nome"],"status"=>$row["status"],"permite_prazo"=>$row["permite_prazo"]]) ?>)'><i class="bi bi-pencil"></i></button>
+                                    <button class="btn-edit" title="Editar" onclick='openEditModal(<?= json_encode(["id"=>$row["id"],"nome"=>$row["nome"],"status"=>$row["status"],"permite_prazo"=>$row["permite_prazo"]]) ?>)'><i class="bi bi-pencil"></i></button>
                                 </td>
                             </tr>
                             <?php endwhile; ?>
@@ -131,7 +133,7 @@ $res = $stmt_lista->get_result();
                 </select>
             </div>
             <div style="display:flex; gap:10px;">
-                <button type="button" onclick="fecharEdicao()" class="btn-voltar" style="flex:1;">Cancelar</button>
+                <button type="button" onclick="closeEditModal()" class="btn-voltar" style="flex:1;">Cancelar</button>
                 <button type="submit" class="btn-save" style="flex:1;">Salvar</button>
             </div>
         </form>
@@ -139,14 +141,14 @@ $res = $stmt_lista->get_result();
 </div>
 
 <script>
-function abrirEdicao(item) {
+function openEditModal(item) {
     document.getElementById('edit_id').value = item.id;
     document.getElementById('edit_nome').value = item.nome;
     document.getElementById('edit_status').value = item.status ? '1' : '0';
     document.getElementById('edit_prazo').checked = !!item.permite_prazo;
     document.getElementById('modalEdicao').style.display = 'flex';
 }
-function fecharEdicao() {
+function closeEditModal() {
     document.getElementById('modalEdicao').style.display = 'none';
 }
 </script>

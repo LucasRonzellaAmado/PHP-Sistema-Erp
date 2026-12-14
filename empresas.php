@@ -1,96 +1,110 @@
 <?php
 require_once 'include/auth.php';
-require_once 'include/conexao.php';
 
 if (strtolower($_SESSION['nivel'] ?? '') !== 'super_admin') {
     header("Location: home.php?erro=sem_permissao");
     exit;
 }
 
-$erro = '';
+$error = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['nova_empresa'])) {
     csrf_verify_form();
 
-    $nome_fantasia = trim($_POST['nome_fantasia'] ?? '');
-    $razao_social = trim($_POST['razao_social'] ?? '');
+    $tradeName = trim($_POST['nome_fantasia'] ?? '');
+    $legalName = trim($_POST['razao_social'] ?? '');
     $cnpj = trim($_POST['cnpj'] ?? '');
     $email = trim($_POST['email'] ?? '');
-    $telefone = trim($_POST['telefone'] ?? '');
-    $endereco = trim($_POST['endereco'] ?? '');
-    $cidade = trim($_POST['cidade'] ?? '');
-    $estado = trim($_POST['estado'] ?? '');
+    $phone = trim($_POST['telefone'] ?? '');
+    $address = trim($_POST['endereco'] ?? '');
+    $city = trim($_POST['cidade'] ?? '');
+    $state = trim($_POST['estado'] ?? '');
 
-    $admin_nome = trim($_POST['admin_nome'] ?? '');
-    $admin_usuario = trim($_POST['admin_usuario'] ?? '');
-    $admin_senha = $_POST['admin_senha'] ?? '';
-    $admin_senha_confirma = $_POST['admin_senha_confirma'] ?? '';
+    $adminName = trim($_POST['admin_nome'] ?? '');
+    $adminLogin = trim($_POST['admin_usuario'] ?? '');
+    $adminPassword = $_POST['admin_senha'] ?? '';
+    $adminPasswordConfirm = $_POST['admin_senha_confirma'] ?? '';
 
-    if ($nome_fantasia === '' || $admin_nome === '' || $admin_usuario === '') {
-        $erro = 'Preencha ao menos o nome da empresa e o nome/login do administrador.';
-    } elseif (strlen($admin_senha) < 6) {
-        $erro = 'A senha do administrador deve ter pelo menos 6 caracteres.';
-    } elseif ($admin_senha !== $admin_senha_confirma) {
-        $erro = 'As senhas não conferem.';
+    if ($tradeName === '' || $adminName === '' || $adminLogin === '') {
+        $error = 'Preencha ao menos o nome da empresa e o nome/login do administrador.';
+    } elseif ($policyError = password_policy_error($adminPassword)) {
+        $error = $policyError;
+    } elseif ($adminPassword !== $adminPasswordConfirm) {
+        $error = 'As senhas não conferem.';
     } else {
-        $stmt_check = $mysql->prepare("SELECT id FROM usuarios WHERE usuario = ?");
-        $stmt_check->bind_param("s", $admin_usuario);
-        $stmt_check->execute();
+        $stmtCheck = $mysql->prepare("SELECT id FROM usuarios WHERE usuario = ?");
+        $stmtCheck->bind_param("s", $adminLogin);
+        $stmtCheck->execute();
 
-        if ($stmt_check->get_result()->fetch_assoc()) {
-            $erro = 'Já existe um usuário com esse login em alguma empresa. Escolha outro.';
+        if ($stmtCheck->get_result()->fetch_assoc()) {
+            $error = 'Já existe um usuário com esse login em alguma empresa. Escolha outro.';
         } else {
+            // Fail fast instead of hanging for the default 50 s when a table is locked.
+            try { $mysql->query("SET SESSION innodb_lock_wait_timeout = 10"); } catch (Throwable $e) { }
+
             $mysql->begin_transaction();
 
             try {
-                $cnpj_ou_null = $cnpj !== '' ? $cnpj : null;
-                $stmt_emp = $mysql->prepare("INSERT INTO empresas (nome_fantasia, razao_social, cnpj, email, telefone, endereco, cidade, estado, status)
+                $cnpjOrNull = $cnpj !== '' ? $cnpj : null;
+                $stmtCompany = $mysql->prepare("INSERT INTO empresas (nome_fantasia, razao_social, cnpj, email, telefone, endereco, cidade, estado, status)
                                               VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Ativo')");
-                $stmt_emp->bind_param("ssssssss", $nome_fantasia, $razao_social, $cnpj_ou_null, $email, $telefone, $endereco, $cidade, $estado);
-                if (!$stmt_emp->execute()) {
+                $stmtCompany->bind_param("ssssssss", $tradeName, $legalName, $cnpjOrNull, $email, $phone, $address, $city, $state);
+                if (!$stmtCompany->execute()) {
                     throw new Exception($mysql->errno === 1062 ? 'Já existe uma empresa com esse CNPJ.' : 'Erro ao criar empresa.');
                 }
-                $nova_empresa_id = $mysql->insert_id;
+                $newCompanyId = $mysql->insert_id;
 
-                $hash = password_hash($admin_senha, PASSWORD_DEFAULT);
-                $stmt_user = $mysql->prepare("INSERT INTO usuarios (usuario, senha, nome, nivel, status, empresa_id) VALUES (?, ?, ?, 'admin', 1, ?)");
-                $stmt_user->bind_param("sssi", $admin_usuario, $hash, $admin_nome, $nova_empresa_id);
-                if (!$stmt_user->execute()) {
+                $hash = password_hash($adminPassword, PASSWORD_DEFAULT);
+                $stmtUser = $mysql->prepare("INSERT INTO usuarios (usuario, senha, nome, nivel, status, empresa_id) VALUES (?, ?, ?, 'admin', 1, ?)");
+                $stmtUser->bind_param("sssi", $adminLogin, $hash, $adminName, $newCompanyId);
+                if (!$stmtUser->execute()) {
                     throw new Exception('Erro ao criar o usuário administrador.');
                 }
 
-                $stmt_fp = $mysql->prepare("INSERT INTO formas_pagamento (nome, permite_prazo, empresa_id) VALUES (?, ?, ?)");
+                $stmtPaymentMethod = $mysql->prepare("INSERT INTO formas_pagamento (nome, permite_prazo, empresa_id) VALUES (?, ?, ?)");
                 foreach ([['Dinheiro', 0], ['Pix', 0], ['Cartão Débito', 0], ['Cartão Crédito', 0], ['Fiado', 1]] as $fp) {
-                    $stmt_fp->bind_param("sii", $fp[0], $fp[1], $nova_empresa_id);
-                    if (!$stmt_fp->execute()) {
+                    $stmtPaymentMethod->bind_param("sii", $fp[0], $fp[1], $newCompanyId);
+                    if (!$stmtPaymentMethod->execute()) {
                         throw new Exception('Erro ao criar formas de pagamento padrão.');
                     }
                 }
 
-                $stmt_cliente = $mysql->prepare("INSERT INTO clientes (nome, tipo_pessoa, status, empresa_id) VALUES ('Consumidor Final', 'PF', 1, ?)");
-                $stmt_cliente->bind_param("i", $nova_empresa_id);
-                if (!$stmt_cliente->execute()) {
+                $stmtCustomer = $mysql->prepare("INSERT INTO clientes (nome, tipo_pessoa, empresa_id) VALUES ('Consumidor Final', 'PF', ?)");
+                $stmtCustomer->bind_param("i", $newCompanyId);
+                if (!$stmtCustomer->execute()) {
                     throw new Exception('Erro ao criar cliente padrão.');
                 }
-                $cliente_avulso_id = $mysql->insert_id;
+                $walkInCustomerId = $mysql->insert_id;
 
-                $stmt_upd = $mysql->prepare("UPDATE empresas SET cliente_avulso_id = ? WHERE id = ?");
-                $stmt_upd->bind_param("ii", $cliente_avulso_id, $nova_empresa_id);
-                $stmt_upd->execute();
+                $stmtUpdate = $mysql->prepare("UPDATE empresas SET cliente_avulso_id = ? WHERE id = ?");
+                $stmtUpdate->bind_param("ii", $walkInCustomerId, $newCompanyId);
+                if (!$stmtUpdate->execute()) {
+                    throw new Exception('Erro ao vincular o cliente padrão à empresa.');
+                }
 
                 $mysql->commit();
-                registrar_log($mysql, 'criar_empresa', 'empresas', $nova_empresa_id, "Empresa: $nome_fantasia, admin: $admin_usuario");
+                audit_log($mysql, 'criar_empresa', 'empresas', $newCompanyId, "Empresa: $tradeName, admin: $adminLogin");
                 header("Location: empresas.php?sucesso=1");
                 exit;
-            } catch (Exception $e) {
+            } catch (Throwable $e) {
                 $mysql->rollback();
-                $erro = $e->getMessage();
+                error_log("[company] Creation rolled back: " . $e->getMessage());
+                if ($e instanceof mysqli_sql_exception) {
+                    // Show only the error code to the user; the full message goes to the PHP error log.
+                    $error = $e->getCode() == 1062
+                        ? 'Já existe um registro com esses dados (CNPJ, login ou forma de pagamento duplicada). Rode a migration 007 se o erro persistir.'
+                        : 'Erro do banco ao criar a empresa (código ' . (int)$e->getCode() . '). Veja o log de erros do PHP.';
+                } elseif ($e instanceof Error) {
+                    $error = 'Erro interno ao criar a empresa. Veja o log de erros do PHP.';
+                } else {
+                    $error = $e->getMessage();
+                }
             }
         }
     }
 }
 
-$res_empresas = $mysql->query("SELECT id, nome_fantasia, razao_social, cnpj, email, status, data_criacao FROM empresas ORDER BY nome_fantasia ASC");
+$companies = $mysql->query("SELECT id, nome_fantasia, razao_social, cnpj, email, status, data_criacao FROM empresas ORDER BY nome_fantasia ASC");
 ?>
 <!DOCTYPE html>
 <html lang="pt-br">
@@ -120,9 +134,9 @@ $res_empresas = $mysql->query("SELECT id, nome_fantasia, razao_social, cnpj, ema
 
         <div class="card-erp" style="max-width:700px;">
             <h3 style="margin-bottom:15px;">Nova Empresa</h3>
-            <?php if ($erro): ?><p style="color:#dc2626;"><?= htmlspecialchars($erro) ?></p><?php endif; ?>
+            <?php if ($error): ?><p style="color:#dc2626;"><?= htmlspecialchars($error) ?></p><?php endif; ?>
 
-            <form method="post">
+            <form method="post" onsubmit="const b=this.querySelector('button[type=submit]'); setTimeout(()=>{b.disabled=true; b.textContent='CADASTRANDO...';},0);">
                 <?php csrf_field(); ?>
                 <div class="grid-form">
                     <div class="section-title">Dados da Empresa</div>
@@ -138,8 +152,8 @@ $res_empresas = $mysql->query("SELECT id, nome_fantasia, razao_social, cnpj, ema
                     <div class="section-title">Administrador da Empresa</div>
                     <div><label>NOME *</label><input type="text" name="admin_nome" class="input-erp" required></div>
                     <div><label>LOGIN *</label><input type="text" name="admin_usuario" class="input-erp" required autocomplete="off"></div>
-                    <div><label>SENHA (mín. 6 caracteres) *</label><input type="password" name="admin_senha" class="input-erp" required minlength="6" autocomplete="new-password"></div>
-                    <div><label>CONFIRMAR SENHA *</label><input type="password" name="admin_senha_confirma" class="input-erp" required minlength="6" autocomplete="new-password"></div>
+                    <div><label>SENHA (mín. <?= MIN_PASSWORD_LENGTH ?> caracteres) *</label><input type="password" name="admin_senha" class="input-erp" required minlength="<?= MIN_PASSWORD_LENGTH ?>" autocomplete="new-password"></div>
+                    <div><label>CONFIRMAR SENHA *</label><input type="password" name="admin_senha_confirma" class="input-erp" required minlength="<?= MIN_PASSWORD_LENGTH ?>" autocomplete="new-password"></div>
                 </div>
                 <div class="form-actions">
                     <button type="submit" name="nova_empresa" value="1" class="btn-save">CADASTRAR EMPRESA</button>
@@ -152,8 +166,8 @@ $res_empresas = $mysql->query("SELECT id, nome_fantasia, razao_social, cnpj, ema
                 <table class="table-erp">
                     <thead><tr><th>Nome Fantasia</th><th>CNPJ</th><th>Email</th><th>Status</th><th>Criada em</th><th>Ações</th></tr></thead>
                     <tbody>
-                        <?php if ($res_empresas->num_rows > 0): ?>
-                            <?php while ($row = $res_empresas->fetch_assoc()): ?>
+                        <?php if ($companies->num_rows > 0): ?>
+                            <?php while ($row = $companies->fetch_assoc()): ?>
                             <tr>
                                 <td class="txt-bold"><?= htmlspecialchars($row['nome_fantasia']) ?></td>
                                 <td><?= htmlspecialchars($row['cnpj'] ?? '') ?></td>

@@ -1,6 +1,5 @@
 <?php
 require_once '../include/auth.php';
-require_once '../include/conexao.php';
 
 header('Content-Type: application/json');
 
@@ -9,9 +8,9 @@ if (!isset($_SESSION['nivel']) || !in_array($_SESSION['nivel'], ['gerente', 'ven
     exit;
 }
 
-$id_cliente = isset($_GET['id_cliente']) ? intval($_GET['id_cliente']) : 0;
+$customerId = isset($_GET['id_cliente']) ? intval($_GET['id_cliente']) : 0;
 
-if ($id_cliente > 0) {
+if ($customerId > 0) {
     $sql = "SELECT
                 v.id,
                 v.data_venda,
@@ -26,17 +25,17 @@ if ($id_cliente > 0) {
             ORDER BY v.data_venda DESC";
 
     $stmt = $mysql->prepare($sql);
-    $stmt->bind_param("ii", $id_cliente, $_SESSION['empresa_id']);
+    $stmt->bind_param("ii", $customerId, $_SESSION['empresa_id']);
     $stmt->execute();
-    $res = $stmt->get_result();
+    $result = $stmt->get_result();
 
-    $vendas = [];
-    while ($row = $res->fetch_assoc()) {
+    $sales = [];
+    while ($row = $result->fetch_assoc()) {
         $row['data_venda'] = $row['data_venda'] ? date('d/m/Y H:i', strtotime($row['data_venda'])) : '---';
-        $vendas[] = $row;
+        $sales[] = $row;
     }
 
-    echo json_encode($vendas);
+    echo json_encode($sales);
 } else {
     echo json_encode([]);
 }

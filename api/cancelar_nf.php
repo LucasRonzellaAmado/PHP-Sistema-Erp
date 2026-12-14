@@ -1,6 +1,5 @@
 <?php
 require_once '../include/auth.php';
-require_once '../include/conexao.php';
 
 header('Content-Type: application/json');
 
@@ -11,8 +10,8 @@ if (!isset($_SESSION['nivel']) || !in_array($_SESSION['nivel'], ['gerente', 'adm
 
 csrf_verify_json();
 
-$dados = json_decode(file_get_contents('php://input'), true);
-$id = isset($dados['id']) ? intval($dados['id']) : 0;
+$data = json_decode(file_get_contents('php://input'), true);
+$id = isset($data['id']) ? intval($data['id']) : 0;
 
 if ($id <= 0) {
     echo json_encode(['success' => false, 'message' => 'Nota fiscal inválida.']);
@@ -28,6 +27,6 @@ if ($stmt->affected_rows === 0) {
     exit;
 }
 
-$motivo = isset($dados['motivo']) ? trim($dados['motivo']) : null;
-registrar_log($mysql, 'cancelar_nf', 'notas_fiscais', $id, $motivo);
+$reason = isset($data['motivo']) ? trim($data['motivo']) : null;
+audit_log($mysql, 'cancelar_nf', 'notas_fiscais', $id, $reason);
 echo json_encode(['success' => true]);

@@ -1,84 +1,93 @@
 <?php
+/**
+ * Login page.
+ *
+ * Brute-force protection is stored server-side (failed attempts recorded in log_auditoria),
+ * so clearing cookies or opening a new browser does not reset the counter.
+ */
 require_once 'include/session.php';
-iniciar_sessao_segura();
-include('include/conexao.php');
+start_secure_session();
+require_once 'include/csrf.php';
+require_once 'include/conexao.php';
 require_once 'include/auditoria.php';
 
-$erro_login = false;
-$erro_bloqueio = false;
+$loginFailed = false;
+$lockoutError = false;
+csrf_token();
 
-if (empty($_SESSION['csrf_token'])) {
-    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
-}
+$clientIp = $_SERVER['REMOTE_ADDR'] ?? '';
+$submittedLogin = trim((string)($_POST['usuario'] ?? ''));
 
-$max_tentativas = 5;
-$bloqueio_segundos = 60;
-$tentativas = $_SESSION['login_tentativas'] ?? 0;
-$ultima_tentativa = $_SESSION['login_ultima_tentativa'] ?? 0;
-
-if ($tentativas >= $max_tentativas && (time() - $ultima_tentativa) < $bloqueio_segundos) {
-    $erro_bloqueio = true;
-} elseif ($tentativas >= $max_tentativas) {
-    // Janela de bloqueio expirou, libera novas tentativas
-    $_SESSION['login_tentativas'] = 0;
-}
-
-if (!$erro_bloqueio && isset($_POST['usuario']) && isset($_POST['senha'])) {
-    if (!isset($_POST['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])) {
-        exit('Sessão expirada, recarregue a página e tente novamente.');
+/** Counts recent failed logins from this IP or for this login name. */
+function recent_failed_logins(mysqli $mysql, string $ip, string $login): int {
+    $stmt = $mysql->prepare("SELECT COUNT(*) AS total FROM log_auditoria
+                             WHERE acao = 'login_falha'
+                               AND data_hora > NOW() - INTERVAL " . LOGIN_LOCKOUT_MINUTES . " MINUTE
+                               AND (ip = ? OR detalhes = ?)");
+    if (!$stmt) {
+        error_log('[auth] Throttle query failed: ' . $mysql->error);
+        return 0;
     }
-
-    $stmt = $mysql->prepare("SELECT u.*, e.status as empresa_status FROM usuarios u LEFT JOIN empresas e ON u.empresa_id = e.id WHERE u.usuario = ? LIMIT 1");
-    $stmt->bind_param("s", $_POST['usuario']);
+    $loginDetail = 'login: ' . $login;
+    $stmt->bind_param("ss", $ip, $loginDetail);
     $stmt->execute();
-    $usuario_db = $stmt->get_result()->fetch_assoc();
+    return (int)$stmt->get_result()->fetch_assoc()['total'];
+}
 
-    $senha_ok = false;
-    if ($usuario_db) {
-        $hash_atual = $usuario_db['senha'];
-        // Suporta hashes bcrypt (password_hash) e migra senhas antigas em texto puro
-        // no primeiro login correto, sem precisar de uma migração em lote separada.
-        if (password_verify($_POST['senha'], $hash_atual)) {
-            $senha_ok = true;
-        } elseif (hash_equals($hash_atual, $_POST['senha'])) {
-            $senha_ok = true;
-            $novo_hash = password_hash($_POST['senha'], PASSWORD_DEFAULT);
-            $upd = $mysql->prepare("UPDATE usuarios SET senha = ? WHERE id = ?");
-            $upd->bind_param("si", $novo_hash, $usuario_db['id']);
-            $upd->execute();
-        }
-    }
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['usuario'], $_POST['senha'])) {
+    csrf_verify_form();
 
-    $usuario_ativo = $usuario_db && (
-        !array_key_exists('status', $usuario_db) ||
-        in_array(strtolower((string)$usuario_db['status']), ['1', 'ativo', 'active'], true)
-    );
-
-    $empresa_ativa = $usuario_db && (
-        strtolower((string)$usuario_db['nivel']) === 'super_admin' ||
-        strtolower((string)($usuario_db['empresa_status'] ?? '')) === 'ativo'
-    );
-
-    if ($senha_ok && $usuario_ativo && $empresa_ativa) {
-        session_regenerate_id(true);
-
-        $_SESSION['id']         = $usuario_db['id'];
-        $_SESSION['usuario_id'] = $usuario_db['id'];
-        $_SESSION['nome']       = $usuario_db['nome'];
-        $_SESSION['nivel']      = $usuario_db['nivel'];
-        $_SESSION['status']     = $usuario_db['status'];
-        $_SESSION['empresa_id'] = $usuario_db['empresa_id'];
-        unset($_SESSION['login_tentativas'], $_SESSION['login_ultima_tentativa']);
-        registrar_log($mysql, 'login_sucesso', 'usuarios', $usuario_db['id']);
-
-        header("Location: " . (strtolower($usuario_db['nivel']) === 'super_admin' ? 'empresas.php' : 'home.php'));
-        exit;
-
+    if (recent_failed_logins($mysql, $clientIp, $submittedLogin) >= LOGIN_MAX_ATTEMPTS) {
+        $lockoutError = true;
     } else {
-        $erro_login = true;
-        $_SESSION['login_tentativas'] = $tentativas + 1;
-        $_SESSION['login_ultima_tentativa'] = time();
-        registrar_log($mysql, 'login_falha', 'usuarios', $usuario_db['id'] ?? null, "Tentativa com login: " . ($_POST['usuario'] ?? ''));
+        $stmt = $mysql->prepare("SELECT u.*, e.status AS empresa_status FROM usuarios u LEFT JOIN empresas e ON u.empresa_id = e.id WHERE u.usuario = ? LIMIT 1");
+        $stmt->bind_param("s", $submittedLogin);
+        $stmt->execute();
+        $dbUser = $stmt->get_result()->fetch_assoc();
+
+        $plainPassword = (string)$_POST['senha'];
+        if ($dbUser) {
+            $isPasswordValid = password_matches($plainPassword, $dbUser['senha']);
+        } else {
+            // Spend the same time as a real check so response timing does not reveal valid logins.
+            password_verify($plainPassword, '$2y$12$/.OJSpZsyO5RXQ8/ILhz3uiR69ssaG07LVdPSCebrJjFPY9RP.dRS');
+            $isPasswordValid = false;
+        }
+
+        $isUserActive = $dbUser && (
+            !array_key_exists('status', $dbUser) ||
+            in_array(strtolower((string)$dbUser['status']), ['1', 'ativo', 'active'], true)
+        );
+
+        $isCompanyActive = $dbUser && (
+            strtolower((string)$dbUser['nivel']) === 'super_admin' ||
+            strtolower((string)($dbUser['empresa_status'] ?? '')) === 'ativo'
+        );
+
+        if ($isPasswordValid && $isUserActive && $isCompanyActive) {
+            if (password_is_legacy($dbUser['senha'])) {
+                $newHash = password_hash($plainPassword, PASSWORD_DEFAULT);
+                $stmtUpdate = $mysql->prepare("UPDATE usuarios SET senha = ? WHERE id = ?");
+                $stmtUpdate->bind_param("si", $newHash, $dbUser['id']);
+                $stmtUpdate->execute();
+            }
+
+            session_regenerate_id(true);
+            unset($_SESSION['csrf_token']);
+
+            $_SESSION['id']            = $dbUser['id'];
+            $_SESSION['nome']          = $dbUser['nome'];
+            $_SESSION['nivel']         = $dbUser['nivel'];
+            $_SESSION['empresa_id']    = $dbUser['empresa_id'];
+            $_SESSION['last_activity'] = time();
+            audit_log($mysql, 'login_sucesso', 'usuarios', $dbUser['id']);
+
+            header("Location: " . (strtolower($dbUser['nivel']) === 'super_admin' ? 'empresas.php' : 'home.php'));
+            exit;
+        }
+
+        $loginFailed = true;
+        audit_log($mysql, 'login_falha', 'usuarios', $dbUser['id'] ?? null, 'login: ' . $submittedLogin, (int)($dbUser['empresa_id'] ?? 0));
     }
 }
 ?>
@@ -88,7 +97,7 @@ if (!$erro_bloqueio && isset($_POST['usuario']) && isset($_POST['senha'])) {
 <head>
     <meta charset="UTF-8">
     <title>Login - NexusFlow</title>
-    <link rel="stylesheet" href="assents/login.css?v=<?= time() ?>">
+    <link rel="stylesheet" href="assents/login.css">
 </head>
 <body>
 
@@ -96,14 +105,14 @@ if (!$erro_bloqueio && isset($_POST['usuario']) && isset($_POST['senha'])) {
         <img src="assents/Logo.png" alt="NexusFlow" class="login-logo">
         <h1>Entrar</h1>
 
-        <?php if ($erro_bloqueio): ?>
-            <p style="color:#dc2626;">Muitas tentativas incorretas. Aguarde um minuto e tente novamente.</p>
-        <?php elseif ($erro_login): ?>
+        <?php if ($lockoutError): ?>
+            <p style="color:#dc2626;">Muitas tentativas incorretas. Aguarde <?= LOGIN_LOCKOUT_MINUTES ?> minutos e tente novamente.</p>
+        <?php elseif ($loginFailed): ?>
             <p style="color:#dc2626;">Usuário ou senha incorretos!</p>
         <?php endif; ?>
 
         <form action="" method="post">
-            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token']) ?>">
+            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrf_token()) ?>">
             <p>
                 <label>Usuário</label><br>
                 <input class="nome" type="text" name="usuario" required>
@@ -115,7 +124,7 @@ if (!$erro_bloqueio && isset($_POST['usuario']) && isset($_POST['senha'])) {
             </p>
 
             <p>
-                <button class="enviar" type="submit" <?= $erro_bloqueio ? 'disabled' : '' ?>>Entrar</button>
+                <button class="enviar" type="submit">Entrar</button>
             </p>
         </form>
     </div>

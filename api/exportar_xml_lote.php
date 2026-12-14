@@ -1,6 +1,5 @@
 <?php
 require_once '../include/auth.php';
-require_once '../include/conexao.php';
 
 if (!isset($_SESSION['nivel']) || !in_array($_SESSION['nivel'], ['gerente', 'admin'])) {
     header("Location: ../fiscal.php?erro=sem_permissao");
@@ -14,25 +13,25 @@ if (!class_exists('ZipArchive')) {
 $stmt = $mysql->prepare("SELECT numero_nota, xml_path FROM notas_fiscais WHERE xml_path IS NOT NULL AND xml_path != '' AND MONTH(data_emissao) = MONTH(CURDATE()) AND YEAR(data_emissao) = YEAR(CURDATE()) AND empresa_id = ?");
 $stmt->bind_param("i", $_SESSION['empresa_id']);
 $stmt->execute();
-$notas = $stmt->get_result();
+$invoices = $stmt->get_result();
 
 $tmpZip = tempnam(sys_get_temp_dir(), 'nf_xml_');
 $zip = new ZipArchive();
 $zip->open($tmpZip, ZipArchive::OVERWRITE);
 
-$adicionados = 0;
-while ($nf = $notas->fetch_assoc()) {
-    $caminhoArquivo = realpath(__DIR__ . '/../' . ltrim($nf['xml_path'], '/'));
-    // Garante que o arquivo resolvido continua dentro da pasta do projeto (evita path traversal)
-    if ($caminhoArquivo && str_starts_with($caminhoArquivo, realpath(__DIR__ . '/..')) && is_file($caminhoArquivo)) {
-        $nomeNoZip = 'NF-' . $nf['numero_nota'] . '.xml';
-        $zip->addFile($caminhoArquivo, $nomeNoZip);
-        $adicionados++;
+$added = 0;
+while ($nf = $invoices->fetch_assoc()) {
+    $filePath = realpath(__DIR__ . '/../' . ltrim($nf['xml_path'], '/'));
+    // Ensure the resolved file stays inside the project directory (path traversal guard).
+    if ($filePath && str_starts_with($filePath, realpath(__DIR__ . '/..')) && is_file($filePath)) {
+        $zipEntryName = 'NF-' . $nf['numero_nota'] . '.xml';
+        $zip->addFile($filePath, $zipEntryName);
+        $added++;
     }
 }
 $zip->close();
 
-if ($adicionados === 0) {
+if ($added === 0) {
     unlink($tmpZip);
     exit('Nenhum arquivo XML encontrado para o mês atual.');
 }

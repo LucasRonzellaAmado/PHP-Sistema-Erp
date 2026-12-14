@@ -1,4 +1,4 @@
-function detalhesNota(id) {
+function showInvoiceDetails(id) {
     document.getElementById('modal_fiscal').style.display = 'block';
     fetch(`api/get_detalhes_nf.php?id=${id}`)
         .then(response => response.text())
@@ -7,11 +7,11 @@ function detalhesNota(id) {
         });
 }
 
-function fecharModal() {
+function closeModal() {
     document.getElementById('modal_fiscal').style.display = 'none';
 }
 
-function cancelarNota(id) {
+function cancelInvoice(id) {
     Swal.fire({
         title: 'Motivo do Cancelamento',
         input: 'text',
@@ -38,7 +38,7 @@ function cancelarNota(id) {
     });
 }
 
-function exportarMes() {
+function exportMonth() {
     Swal.fire('Processando', 'Gerando pacote de XMLs do mês atual...', 'info');
     window.location.href = 'api/exportar_xml_lote.php';
 }

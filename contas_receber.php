@@ -1,59 +1,58 @@
 <?php
 require_once 'include/auth.php';
-require_once 'include/conexao.php';
 
 if (!isset($_SESSION['nivel']) || !in_array($_SESSION['nivel'], ['gerente', 'admin'])) {
     header("Location: home.php?erro=sem_permissao");
     exit;
 }
 
-$erro = '';
+$error = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['novo_lancamento'])) {
     csrf_verify_form();
 
-    $id_cliente = !empty($_POST['id_cliente']) ? intval($_POST['id_cliente']) : null;
-    if ($id_cliente !== null) {
-        $chk = $mysql->prepare("SELECT id FROM clientes WHERE id = ? AND empresa_id = ?");
-        $chk->bind_param("ii", $id_cliente, $_SESSION['empresa_id']);
-        $chk->execute();
-        if (!$chk->get_result()->fetch_assoc()) $id_cliente = null;
+    $customerId = !empty($_POST['id_cliente']) ? intval($_POST['id_cliente']) : null;
+    if ($customerId !== null) {
+        $stmtCheck = $mysql->prepare("SELECT id FROM clientes WHERE id = ? AND empresa_id = ?");
+        $stmtCheck->bind_param("ii", $customerId, $_SESSION['empresa_id']);
+        $stmtCheck->execute();
+        if (!$stmtCheck->get_result()->fetch_assoc()) $customerId = null;
     }
-    $descricao = trim($_POST['descricao'] ?? '');
-    $valor = (float)str_replace(',', '.', str_replace('.', '', $_POST['valor'] ?? '0'));
-    $vencimento = $_POST['vencimento'] ?? '';
+    $description = trim($_POST['descricao'] ?? '');
+    $amount = (float)str_replace(',', '.', str_replace('.', '', $_POST['valor'] ?? '0'));
+    $dueDate = $_POST['vencimento'] ?? '';
 
-    if ($descricao === '' || $valor <= 0 || $vencimento === '') {
-        $erro = 'Preencha descrição, valor e vencimento corretamente.';
+    if ($description === '' || $amount <= 0 || $dueDate === '') {
+        $error = 'Preencha descrição, valor e vencimento corretamente.';
     } else {
         $stmt = $mysql->prepare("INSERT INTO contas_receber (id_cliente, descricao, valor, data_vencimento, status, usuario_id, empresa_id) VALUES (?, ?, ?, ?, 'Pendente', ?, ?)");
-        $stmt->bind_param("isdsii", $id_cliente, $descricao, $valor, $vencimento, $_SESSION['id'], $_SESSION['empresa_id']);
+        $stmt->bind_param("isdsii", $customerId, $description, $amount, $dueDate, $_SESSION['id'], $_SESSION['empresa_id']);
         $stmt->execute();
         header("Location: contas_receber.php?sucesso=1");
         exit;
     }
 }
 
-$filtro = $_GET['status'] ?? 'Pendente';
-$eid = (int)$_SESSION['empresa_id'];
-$where = "WHERE cr.empresa_id = $eid";
-if ($filtro === 'Pendente') $where .= " AND cr.status = 'Pendente'";
-elseif ($filtro === 'Recebido') $where .= " AND cr.status = 'Recebido'";
-elseif ($filtro === 'Atrasado') $where .= " AND cr.status = 'Pendente' AND cr.data_vencimento < CURDATE()";
+$filter = $_GET['status'] ?? 'Pendente';
+$companyId = (int)$_SESSION['empresa_id'];
+$where = "WHERE cr.empresa_id = $companyId";
+if ($filter === 'Pendente') $where .= " AND cr.status = 'Pendente'";
+elseif ($filter === 'Recebido') $where .= " AND cr.status = 'Recebido'";
+elseif ($filter === 'Atrasado') $where .= " AND cr.status = 'Pendente' AND cr.data_vencimento < CURDATE()";
 
-$res = $mysql->query("SELECT cr.*, c.nome as cliente_nome FROM contas_receber cr
+$result = $mysql->query("SELECT cr.*, c.nome as cliente_nome FROM contas_receber cr
                        LEFT JOIN clientes c ON cr.id_cliente = c.id AND c.empresa_id = cr.empresa_id
                        $where
                        ORDER BY cr.data_vencimento ASC");
 
-$res_resumo = $mysql->query("SELECT
+$summaryResult = $mysql->query("SELECT
     SUM(CASE WHEN status = 'Pendente' THEN valor ELSE 0 END) as total_pendente,
     SUM(CASE WHEN status = 'Pendente' AND data_vencimento < CURDATE() THEN valor ELSE 0 END) as total_atrasado,
     SUM(CASE WHEN status = 'Recebido' AND MONTH(data_recebimento) = MONTH(CURDATE()) AND YEAR(data_recebimento) = YEAR(CURDATE()) THEN valor ELSE 0 END) as total_recebido_mes
-    FROM contas_receber WHERE empresa_id = $eid");
-$resumo = $res_resumo->fetch_assoc();
+    FROM contas_receber WHERE empresa_id = $companyId");
+$summary = $summaryResult->fetch_assoc();
 
-$res_clientes = $mysql->query("SELECT id, nome FROM clientes WHERE empresa_id = $eid ORDER BY nome ASC");
+$customers = $mysql->query("SELECT id, nome FROM clientes WHERE empresa_id = $companyId ORDER BY nome ASC");
 ?>
 <!DOCTYPE html>
 <html lang="pt-br">
@@ -81,14 +80,14 @@ $res_clientes = $mysql->query("SELECT id, nome FROM clientes WHERE empresa_id = 
         <?php endif; ?>
 
         <div class="dashboard-grid" style="display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:15px; margin-bottom:20px;">
-            <div class="card-erp"><span style="font-size:12px; color:#64748b;">TOTAL A RECEBER</span><h3 style="margin:5px 0; color:#1e293b;">R$ <?= number_format($resumo['total_pendente'] ?? 0, 2, ',', '.') ?></h3></div>
-            <div class="card-erp"><span style="font-size:12px; color:#64748b;">TOTAL ATRASADO</span><h3 style="margin:5px 0; color:#ef4444;">R$ <?= number_format($resumo['total_atrasado'] ?? 0, 2, ',', '.') ?></h3></div>
-            <div class="card-erp"><span style="font-size:12px; color:#64748b;">RECEBIDO ESTE MÊS</span><h3 style="margin:5px 0; color:#10b981;">R$ <?= number_format($resumo['total_recebido_mes'] ?? 0, 2, ',', '.') ?></h3></div>
+            <div class="card-erp"><span style="font-size:12px; color:#64748b;">TOTAL A RECEBER</span><h3 style="margin:5px 0; color:#1e293b;">R$ <?= number_format($summary['total_pendente'] ?? 0, 2, ',', '.') ?></h3></div>
+            <div class="card-erp"><span style="font-size:12px; color:#64748b;">TOTAL ATRASADO</span><h3 style="margin:5px 0; color:#ef4444;">R$ <?= number_format($summary['total_atrasado'] ?? 0, 2, ',', '.') ?></h3></div>
+            <div class="card-erp"><span style="font-size:12px; color:#64748b;">RECEBIDO ESTE MÊS</span><h3 style="margin:5px 0; color:#10b981;">R$ <?= number_format($summary['total_recebido_mes'] ?? 0, 2, ',', '.') ?></h3></div>
         </div>
 
         <div class="card-erp" style="max-width:700px;">
             <h3 style="margin-bottom:15px;">Novo Lançamento</h3>
-            <?php if ($erro): ?><p style="color:#dc2626;"><?= htmlspecialchars($erro) ?></p><?php endif; ?>
+            <?php if ($error): ?><p style="color:#dc2626;"><?= htmlspecialchars($error) ?></p><?php endif; ?>
             <form method="post">
                 <?php csrf_field(); ?>
                 <div class="row" style="display:flex; gap:10px; flex-wrap:wrap;">
@@ -96,7 +95,7 @@ $res_clientes = $mysql->query("SELECT id, nome FROM clientes WHERE empresa_id = 
                         <label>Cliente</label>
                         <select name="id_cliente" class="input-erp" style="width:100%;">
                             <option value="">Sem cliente vinculado</option>
-                            <?php while ($c = $res_clientes->fetch_assoc()): ?>
+                            <?php while ($c = $customers->fetch_assoc()): ?>
                                 <option value="<?= (int)$c['id'] ?>"><?= htmlspecialchars($c['nome']) ?></option>
                             <?php endwhile; ?>
                         </select>
@@ -111,29 +110,29 @@ $res_clientes = $mysql->query("SELECT id, nome FROM clientes WHERE empresa_id = 
 
         <div class="card-erp">
             <div class="filter-bar" style="display:flex; gap:10px; margin-bottom:15px;">
-                <a href="?status=Pendente" class="btn-filtrar" style="<?= $filtro==='Pendente'?'font-weight:bold;':'' ?>">Pendentes</a>
-                <a href="?status=Atrasado" class="btn-filtrar" style="<?= $filtro==='Atrasado'?'font-weight:bold;':'' ?>">Atrasadas</a>
-                <a href="?status=Recebido" class="btn-filtrar" style="<?= $filtro==='Recebido'?'font-weight:bold;':'' ?>">Recebidas</a>
-                <a href="?status=Todas" class="btn-filtrar" style="<?= $filtro==='Todas'?'font-weight:bold;':'' ?>">Todas</a>
+                <a href="?status=Pendente" class="btn-filtrar" style="<?= $filter==='Pendente'?'font-weight:bold;':'' ?>">Pendentes</a>
+                <a href="?status=Atrasado" class="btn-filtrar" style="<?= $filter==='Atrasado'?'font-weight:bold;':'' ?>">Atrasadas</a>
+                <a href="?status=Recebido" class="btn-filtrar" style="<?= $filter==='Recebido'?'font-weight:bold;':'' ?>">Recebidas</a>
+                <a href="?status=Todas" class="btn-filtrar" style="<?= $filter==='Todas'?'font-weight:bold;':'' ?>">Todas</a>
             </div>
 
             <div class="table-responsive">
                 <table class="table-erp">
                     <thead><tr><th>Cliente</th><th>Descrição</th><th>Vencimento</th><th>Valor</th><th>Status</th><th>Ações</th></tr></thead>
                     <tbody>
-                        <?php if ($res->num_rows > 0): ?>
-                            <?php while ($row = $res->fetch_assoc()):
-                                $atrasado = $row['status'] === 'Pendente' && strtotime($row['data_vencimento']) < strtotime(date('Y-m-d'));
+                        <?php if ($result->num_rows > 0): ?>
+                            <?php while ($row = $result->fetch_assoc()):
+                                $isOverdue = $row['status'] === 'Pendente' && strtotime($row['data_vencimento']) < strtotime(date('Y-m-d'));
                             ?>
                             <tr>
                                 <td><?= htmlspecialchars($row['cliente_nome'] ?? '—') ?></td>
                                 <td><?= htmlspecialchars($row['descricao']) ?></td>
-                                <td class="<?= $atrasado ? 'txt-danger txt-bold' : '' ?>"><?= date('d/m/Y', strtotime($row['data_vencimento'])) ?><?= $atrasado ? ' <i class="bi bi-exclamation-triangle"></i>' : '' ?></td>
+                                <td class="<?= $isOverdue ? 'txt-danger txt-bold' : '' ?>"><?= date('d/m/Y', strtotime($row['data_vencimento'])) ?><?= $isOverdue ? ' <i class="bi bi-exclamation-triangle"></i>' : '' ?></td>
                                 <td class="txt-bold">R$ <?= number_format($row['valor'], 2, ',', '.') ?></td>
-                                <td><span class="status-dot <?= $row['status']==='Recebido'?'status-active':($atrasado?'status-inactive':'') ?>"><?= strtoupper($atrasado ? 'ATRASADO' : $row['status']) ?></span></td>
+                                <td><span class="status-dot <?= $row['status']==='Recebido'?'status-active':($isOverdue?'status-inactive':'') ?>"><?= strtoupper($isOverdue ? 'ATRASADO' : $row['status']) ?></span></td>
                                 <td class="actions-cell">
                                     <?php if ($row['status'] === 'Pendente'): ?>
-                                        <button class="btn-primary" style="padding:6px 12px; font-size:12px;" onclick="baixarConta(<?= (int)$row['id'] ?>)">Dar baixa</button>
+                                        <button class="btn-primary" style="padding:6px 12px; font-size:12px;" onclick="settleAccount(<?= (int)$row['id'] ?>)">Dar baixa</button>
                                     <?php else: ?>
                                         <small>Recebido em <?= $row['data_recebimento'] ? date('d/m/Y', strtotime($row['data_recebimento'])) : '-' ?></small>
                                     <?php endif; ?>
@@ -151,7 +150,7 @@ $res_clientes = $mysql->query("SELECT id, nome FROM clientes WHERE empresa_id = 
 </div>
 
 <script>
-function baixarConta(id) {
+function settleAccount(id) {
     Swal.fire({
         title: 'Confirmar recebimento?',
         text: 'Isso marcará a conta como recebida.',

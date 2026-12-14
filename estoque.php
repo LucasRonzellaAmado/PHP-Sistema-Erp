@@ -1,6 +1,6 @@
 <?php
 require_once (file_exists('include/session.php') ? 'include/' : '') . 'session.php';
-iniciar_sessao_segura();
+start_secure_session();
 
 $path = file_exists('include/auth.php') ? 'include/' : '';
 require_once $path . 'auth.php';
@@ -11,16 +11,16 @@ if (!isset($_SESSION['nivel']) || !in_array($_SESSION['nivel'], ['gerente', 'est
     exit;
 }
 
-$busca = isset($_GET['busca']) ? trim($_GET['busca']) : '';
-$like = '%' . $busca . '%';
+$search = isset($_GET['busca']) ? trim($_GET['busca']) : '';
+$like = '%' . $search . '%';
 
-$stmt_lista = $mysql->prepare("SELECT id, nome, codigo_produto, quantidade, qtd_minima, preco_venda, categoria, status FROM estoque
+$stmtList = $mysql->prepare("SELECT id, nome, codigo_produto, quantidade, qtd_minima, preco_venda, categoria, status FROM estoque
     WHERE empresa_id = ? AND (? = '' OR nome LIKE ? OR codigo_produto LIKE ? OR codigo_barras LIKE ?) ORDER BY nome ASC");
-$stmt_lista->bind_param("issss", $_SESSION['empresa_id'], $busca, $like, $like, $like);
-$stmt_lista->execute();
-$res = $stmt_lista->get_result();
+$stmtList->bind_param("issss", $_SESSION['empresa_id'], $search, $like, $like, $like);
+$stmtList->execute();
+$result = $stmtList->get_result();
 
-$sucesso = isset($_GET['sucesso_edit']) ? "Produto atualizado com sucesso!" : "";
+$success = isset($_GET['sucesso_edit']) ? "Produto atualizado com sucesso!" : "";
 ?>
 <!DOCTYPE html>
 <html lang="pt-br">
@@ -46,16 +46,16 @@ $sucesso = isset($_GET['sucesso_edit']) ? "Produto atualizado com sucesso!" : ""
             </div>
         </div>
 
-        <?php if ($sucesso): ?>
+        <?php if ($success): ?>
             <script>
-                Swal.fire({ icon: 'success', title: 'Sucesso!', text: '<?= $sucesso ?>', timer: 2000, showConfirmButton: false });
+                Swal.fire({ icon: 'success', title: 'Sucesso!', text: '<?= $success ?>', timer: 2000, showConfirmButton: false });
             </script>
         <?php endif; ?>
 
         <div class="card-erp">
             <div class="filter-bar">
                 <form method="GET" action="estoque.php" class="search-form">
-                    <input type="text" name="busca" placeholder="Buscar por nome, SKU ou código de barras..." value="<?= htmlspecialchars($busca ?? '') ?>">
+                    <input type="text" name="busca" placeholder="Buscar por nome, SKU ou código de barras..." value="<?= htmlspecialchars($search ?? '') ?>">
                     <button type="submit"><i class="bi bi-search"></i> Filtrar</button>
                 </form>
             </div>
@@ -75,26 +75,26 @@ $sucesso = isset($_GET['sucesso_edit']) ? "Produto atualizado com sucesso!" : ""
                         </tr>
                     </thead>
                     <tbody>
-                        <?php if ($res->num_rows > 0): ?>
-                            <?php while ($row = $res->fetch_assoc()): 
-                                $critico = ($row['quantidade'] <= $row['qtd_minima']);
-                                $produto_ativo = $row['status'] === 'ATIVO';
-                                $status_class = $produto_ativo ? 'status-active' : 'status-inactive';
+                        <?php if ($result->num_rows > 0): ?>
+                            <?php while ($row = $result->fetch_assoc()): 
+                                $isCritical = ($row['quantidade'] <= $row['qtd_minima']);
+                                $isProductActive = $row['status'] === 'ATIVO';
+                                $statusClass = $isProductActive ? 'status-active' : 'status-inactive';
                             ?>
                                 <tr>
                                     <td class="txt-bold">#<?= htmlspecialchars($row['codigo_produto'] ?? '') ?></td>
                                     <td><?= htmlspecialchars($row['nome'] ?? '') ?></td>
                                     <td><span class="badge-categoria"><?= htmlspecialchars($row['categoria'] ?? 'Sem Categoria') ?></span></td>
-                                    <td class="<?= $critico ? 'txt-danger txt-bold' : '' ?>">
+                                    <td class="<?= $isCritical ? 'txt-danger txt-bold' : '' ?>">
                                         <?= number_format($row['quantidade'] ?? 0, 2, ',', '.') ?>
-                                        <?= $critico ? ' <i class="bi bi-exclamation-triangle"></i>' : '' ?>
+                                        <?= $isCritical ? ' <i class="bi bi-exclamation-triangle"></i>' : '' ?>
                                     </td>
                                     <td><?= number_format($row['qtd_minima'] ?? 0, 2, ',', '.') ?></td>
                                     <td class="txt-primary txt-bold">R$ <?= number_format($row['preco_venda'] ?? 0, 2, ',', '.') ?></td>
-                                    <td><span class="status-dot <?= $status_class ?>"><?= $produto_ativo ? 'ATIVO' : 'INATIVO' ?></span></td>
+                                    <td><span class="status-dot <?= $statusClass ?>"><?= $isProductActive ? 'ATIVO' : 'INATIVO' ?></span></td>
                                     <td class="actions-cell">
                                         <a href="editar_estoque.php?id=<?= (int)$row['id'] ?>" class="btn-edit" title="Editar"><i class="bi bi-pencil"></i></a>
-                                        <button onclick="confirmarExclusao(<?= (int)$row['id'] ?>)" class="btn-delete" title="Desativar"><i class="bi bi-trash"></i></button>
+                                        <button onclick="confirmDeletion(<?= (int)$row['id'] ?>)" class="btn-delete" title="Desativar"><i class="bi bi-trash"></i></button>
                                     </td>
                                 </tr>
                             <?php endwhile; ?>
@@ -111,7 +111,7 @@ $sucesso = isset($_GET['sucesso_edit']) ? "Produto atualizado com sucesso!" : ""
 </div>
 
 <script>
-function confirmarExclusao(id) {
+function confirmDeletion(id) {
     Swal.fire({
         title: 'Desativar produto?',
         text: "O produto deixará de aparecer nas vendas e orçamentos. Você pode reativá-lo depois em Editar > Status.",

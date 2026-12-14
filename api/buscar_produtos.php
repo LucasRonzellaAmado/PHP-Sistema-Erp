@@ -1,6 +1,5 @@
 <?php
 require_once '../include/auth.php';
-require_once '../include/conexao.php';
 
 header('Content-Type: application/json');
 
@@ -9,15 +8,15 @@ if (!isset($_SESSION['nivel']) || !in_array($_SESSION['nivel'], ['gerente', 'ven
     exit;
 }
 
-$termo = isset($_GET['q']) ? trim($_GET['q']) : '';
+$term = isset($_GET['q']) ? trim($_GET['q']) : '';
 
-if ($termo === '') {
+if ($term === '') {
     echo json_encode(['results' => []]);
     exit;
 }
 
-$like = '%' . $termo . '%';
-$prefixo = $termo . '%';
+$like = '%' . $term . '%';
+$prefix = $term . '%';
 
 $stmt = $mysql->prepare(
     "SELECT id, nome,
@@ -29,18 +28,18 @@ $stmt = $mysql->prepare(
      ORDER BY nome ASC
      LIMIT 20"
 );
-$stmt->bind_param("issss", $_SESSION['empresa_id'], $like, $prefixo, $prefixo, $prefixo);
+$stmt->bind_param("issss", $_SESSION['empresa_id'], $like, $prefix, $prefix, $prefix);
 $stmt->execute();
-$res = $stmt->get_result();
+$result = $stmt->get_result();
 
 $results = [];
-while ($p = $res->fetch_assoc()) {
-    $preco = (float)$p['preco_venda'];
+while ($p = $result->fetch_assoc()) {
+    $price = (float)$p['preco_venda'];
     $results[] = [
         'id' => (int)$p['id'],
-        'text' => $p['id'] . ' - ' . $p['nome'] . ' (R$ ' . number_format($preco, 2, ',', '.') . ')',
+        'text' => $p['id'] . ' - ' . $p['nome'] . ' (R$ ' . number_format($price, 2, ',', '.') . ')',
         'nome' => $p['nome'],
-        'preco' => $preco,
+        'preco' => $price,
         'quantidade' => (int)$p['quantidade'],
     ];
 }

@@ -1,6 +1,5 @@
 <?php
 require_once 'include/auth.php';
-require_once 'include/conexao.php';
 
 if (!in_array($_SESSION['nivel'], ['gerente', 'vendedor', 'admin'])) {
     header("Location: home.php?erro=sem_permissao");
@@ -10,16 +9,16 @@ if (!in_array($_SESSION['nivel'], ['gerente', 'vendedor', 'admin'])) {
 if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     csrf_verify_form();
 
-    $user_id = $_SESSION['id'] ?? 1;
+    $userId = $_SESSION['id'] ?? 1;
 
-    function limpar($str) {
+    function digits_only($str) {
         return preg_replace('/\D/', '', $str);
     }
 
-    $documento = limpar($_POST['documento']);
-    $celular   = limpar($_POST['celular']);
-    $cep       = limpar($_POST['cep']);
-    $prazo     = (int)$_POST['prazo_entrega_medio'];
+    $document = digits_only($_POST['documento']);
+    $mobile   = digits_only($_POST['celular']);
+    $cep       = digits_only($_POST['cep']);
+    $paymentTerm     = (int)$_POST['prazo_entrega_medio'];
 
     $mysql->begin_transaction();
 
@@ -37,8 +36,8 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             $_POST['razao_social'], 
             $_POST['razao_social'],
             $_POST['nome_fantasia'], 
-            $documento,
-            $celular, 
+            $document,
+            $mobile, 
             $_POST['email'], 
             $_POST['contato_responsavel'], 
             $cep,
@@ -48,23 +47,24 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             $_POST['cidade'],
             $_POST['estado'], 
             $_POST['tipo_fornecimento'], 
-            $prazo, 
-            $user_id,
+            $paymentTerm, 
+            $userId,
             $_SESSION['empresa_id']
         );
         $stmt->execute();
-        $id_f = $mysql->insert_id;
+        $supplierId = $mysql->insert_id;
 
-        $sql_c = "INSERT INTO fornecedor_contas (id_fornecedor, banco, agencia, conta, chave_pix, empresa_id) VALUES (?, ?, ?, ?, ?, ?)";
-        $stmt_c = $mysql->prepare($sql_c);
-        $stmt_c->bind_param("issssi", $id_f, $_POST['banco'], $_POST['agencia'], $_POST['conta'], $_POST['chave_pix'], $_SESSION['empresa_id']);
-        $stmt_c->execute();
+        $sqlAccount = "INSERT INTO fornecedor_contas (id_fornecedor, banco, agencia, conta, chave_pix, empresa_id) VALUES (?, ?, ?, ?, ?, ?)";
+        $stmtCustomer = $mysql->prepare($sqlAccount);
+        $stmtCustomer->bind_param("issssi", $supplierId, $_POST['banco'], $_POST['agencia'], $_POST['conta'], $_POST['chave_pix'], $_SESSION['empresa_id']);
+        $stmtCustomer->execute();
 
         $mysql->commit();
-        $sucesso = true;
+        audit_log($mysql, 'fornecedor_criado', 'fornecedores', $supplierId);
+        $success = true;
     } catch (Exception $e) {
         $mysql->rollback();
-        $erro_msg = "Erro ao salvar: " . $e->getMessage();
+        $errorMessage = "Erro ao salvar: " . $e->getMessage();
     }
 }
 ?>
@@ -92,13 +92,13 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                 </div>
             </div>
 
-            <?php if(isset($sucesso)): ?>
+            <?php if(isset($success)): ?>
                 <script>Swal.fire('Sucesso!', 'Fornecedor cadastrado com sucesso!', 'success');</script>
             <?php endif; ?>
             
-            <?php if(isset($erro_msg)): ?>
+            <?php if(isset($errorMessage)): ?>
                 <div class="alert-error">
-                    <b>Erro:</b> <?php echo $erro_msg; ?>
+                    <b>Erro:</b> <?php echo $errorMessage; ?>
                 </div>
             <?php endif; ?>
 
@@ -109,7 +109,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                         <div class="row">
                             <div class="col">
                                 <label>Tipo de Pessoa</label>
-                                <select name="tipo_pessoa" id="tipo_pessoa" onchange="alternarCampos(this.value)">
+                                <select name="tipo_pessoa" id="tipo_pessoa" onchange="switchFields(this.value)">
                                     <option value="PJ">Pessoa Jurídica (PJ)</option>
                                     <option value="PF">Pessoa Física (PF)</option>
                                 </select>
@@ -136,7 +136,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                         <div class="row">
                             <div class="col">
                                 <label>CEP</label>
-                                <input type="text" name="cep" id="cep" onblur="buscarEndereco(this.value)">
+                                <input type="text" name="cep" id="cep" onblur="lookupAddress(this.value)">
                             </div>
                             <div class="col col-3">
                                 <label>Rua</label>

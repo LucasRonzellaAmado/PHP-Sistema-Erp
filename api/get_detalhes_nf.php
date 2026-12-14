@@ -1,6 +1,5 @@
 <?php
 require_once '../include/auth.php';
-require_once '../include/conexao.php';
 
 if (!isset($_SESSION['nivel']) || !in_array($_SESSION['nivel'], ['gerente', 'admin'])) {
     exit("<p>Sem permissão para esta ação.</p>");
@@ -8,19 +7,19 @@ if (!isset($_SESSION['nivel']) || !in_array($_SESSION['nivel'], ['gerente', 'adm
 
 $id = isset($_GET['id']) ? intval($_GET['id']) : 0;
 
-$stmt_nf = $mysql->prepare("SELECT * FROM notas_fiscais WHERE id = ? AND empresa_id = ?");
-$stmt_nf->bind_param("ii", $id, $_SESSION['empresa_id']);
-$stmt_nf->execute();
-$nf = $stmt_nf->get_result()->fetch_assoc();
+$stmtInvoice = $mysql->prepare("SELECT * FROM notas_fiscais WHERE id = ? AND empresa_id = ?");
+$stmtInvoice->bind_param("ii", $id, $_SESSION['empresa_id']);
+$stmtInvoice->execute();
+$nf = $stmtInvoice->get_result()->fetch_assoc();
 
 if (!$nf) {
     exit("<p>Nota Fiscal não encontrada.</p>");
 }
 
-$stmt_itens = $mysql->prepare("SELECT * FROM nota_fiscal_itens WHERE nota_id = ? AND empresa_id = ?");
-$stmt_itens->bind_param("ii", $id, $_SESSION['empresa_id']);
-$stmt_itens->execute();
-$res_itens = $stmt_itens->get_result();
+$stmtItems = $mysql->prepare("SELECT * FROM nota_fiscal_itens WHERE nota_id = ? AND empresa_id = ?");
+$stmtItems->bind_param("ii", $id, $_SESSION['empresa_id']);
+$stmtItems->execute();
+$itemsResult = $stmtItems->get_result();
 ?>
 
 <div class="nf-detalhes">
@@ -56,7 +55,7 @@ $res_itens = $stmt_itens->get_result();
             </tr>
         </thead>
         <tbody>
-            <?php while($item = $res_itens->fetch_assoc()): ?>
+            <?php while($item = $itemsResult->fetch_assoc()): ?>
             <tr>
                 <td><?= htmlspecialchars($item['codigo_prod'] ?? '') ?></td>
                 <td><?= htmlspecialchars($item['descricao'] ?? '') ?></td>

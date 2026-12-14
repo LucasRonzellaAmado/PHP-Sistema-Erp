@@ -1,47 +1,67 @@
 <?php
+/**
+ * Authentication guard. Include at the top of every protected page.
+ *
+ * - Redirects anonymous users to the login page.
+ * - Re-validates the user and company status on every request, so deactivated
+ *   accounts are signed out immediately.
+ * - Restricts super_admin users to the company management pages.
+ * - Exposes the open cash register (if any) through the session.
+ */
 require_once __DIR__ . '/session.php';
-iniciar_sessao_segura();
+start_secure_session();
 require_once __DIR__ . '/csrf.php';
 require_once __DIR__ . '/auditoria.php';
 
+// Pages under api/ and action/ live one directory below the application root.
+$appRoot = in_array(basename(dirname($_SERVER['SCRIPT_NAME'])), ['api', 'action'], true) ? '../' : '';
+
 if (!isset($_SESSION['id'])) {
-    header("Location: login.php");
+    header("Location: {$appRoot}login.php");
     exit;
 }
+
+if (isset($_SESSION['last_activity']) && time() - $_SESSION['last_activity'] > SESSION_IDLE_TIMEOUT) {
+    session_unset();
+    session_destroy();
+    header("Location: {$appRoot}login.php?erro=sessao_expirada");
+    exit;
+}
+$_SESSION['last_activity'] = time();
 
 require_once __DIR__ . '/conexao.php';
 
-$stmt_sessao = $mysql->prepare("SELECT u.nivel, u.status, u.empresa_id, e.status as empresa_status, e.cliente_avulso_id
-                                 FROM usuarios u LEFT JOIN empresas e ON u.empresa_id = e.id
-                                 WHERE u.id = ?");
-$stmt_sessao->bind_param("i", $_SESSION['id']);
-$stmt_sessao->execute();
-$usuario_sessao = $stmt_sessao->get_result()->fetch_assoc();
+$stmtSessionUser = $mysql->prepare("SELECT u.nivel, u.status, u.empresa_id, e.status AS empresa_status, e.cliente_avulso_id
+                                    FROM usuarios u LEFT JOIN empresas e ON u.empresa_id = e.id
+                                    WHERE u.id = ?");
+$stmtSessionUser->bind_param("i", $_SESSION['id']);
+$stmtSessionUser->execute();
+$sessionUser = $stmtSessionUser->get_result()->fetch_assoc();
 
-$sessao_ativa = $usuario_sessao && (
-    !array_key_exists('status', $usuario_sessao) ||
-    in_array(strtolower((string)$usuario_sessao['status']), ['1', 'ativo', 'active'], true)
+$isUserActive = $sessionUser && (
+    !array_key_exists('status', $sessionUser) ||
+    in_array(strtolower((string)$sessionUser['status']), ['1', 'ativo', 'active'], true)
 );
 
-$empresa_ativa = $usuario_sessao && (
-    strtolower((string)$usuario_sessao['nivel']) === 'super_admin' ||
-    strtolower((string)($usuario_sessao['empresa_status'] ?? '')) === 'ativo'
+$isCompanyActive = $sessionUser && (
+    strtolower((string)$sessionUser['nivel']) === 'super_admin' ||
+    strtolower((string)($sessionUser['empresa_status'] ?? '')) === 'ativo'
 );
 
-if (!$sessao_ativa || !$empresa_ativa) {
+if (!$isUserActive || !$isCompanyActive) {
     session_unset();
     session_destroy();
-    header("Location: login.php?erro=sessao_encerrada");
+    header("Location: {$appRoot}login.php?erro=sessao_encerrada");
     exit;
 }
 
-$_SESSION['nivel'] = $usuario_sessao['nivel'];
-$_SESSION['empresa_id'] = $usuario_sessao['empresa_id'];
-$_SESSION['cliente_avulso_id'] = $usuario_sessao['cliente_avulso_id'];
+$_SESSION['nivel'] = $sessionUser['nivel'];
+$_SESSION['empresa_id'] = $sessionUser['empresa_id'];
+$_SESSION['cliente_avulso_id'] = $sessionUser['cliente_avulso_id'];
 
-$PAGINAS_SUPER_ADMIN = ['empresas.php', 'toggle_empresa_status.php'];
-if (strtolower((string)$_SESSION['nivel']) === 'super_admin' && !in_array(basename($_SERVER['PHP_SELF']), $PAGINAS_SUPER_ADMIN, true)) {
-    header("Location: /empresas.php");
+const SUPER_ADMIN_PAGES = ['empresas.php', 'toggle_empresa_status.php'];
+if (strtolower((string)$_SESSION['nivel']) === 'super_admin' && !in_array(basename($_SERVER['SCRIPT_NAME']), SUPER_ADMIN_PAGES, true)) {
+    header("Location: {$appRoot}empresas.php");
     exit;
 }
 
@@ -49,15 +69,13 @@ $_SESSION['caixa_aberto'] = false;
 unset($_SESSION['id_caixa_atual']);
 
 if (strtolower((string)$_SESSION['nivel']) !== 'super_admin') {
-    $stmt_caixa = $mysql->prepare("SELECT id FROM controle_caixas WHERE status = 'Aberto' AND empresa_id = ? LIMIT 1");
-    $stmt_caixa->bind_param("i", $_SESSION['empresa_id']);
-    $stmt_caixa->execute();
-    $res_caixa = $stmt_caixa->get_result();
+    $stmtOpenRegister = $mysql->prepare("SELECT id FROM controle_caixas WHERE status = 'Aberto' AND empresa_id = ? LIMIT 1");
+    $stmtOpenRegister->bind_param("i", $_SESSION['empresa_id']);
+    $stmtOpenRegister->execute();
+    $openRegister = $stmtOpenRegister->get_result()->fetch_assoc();
 
-    if ($res_caixa && $res_caixa->num_rows > 0) {
-        $dados_caixa = $res_caixa->fetch_assoc();
+    if ($openRegister) {
         $_SESSION['caixa_aberto'] = true;
-        $_SESSION['id_caixa_atual'] = $dados_caixa['id'];
+        $_SESSION['id_caixa_atual'] = $openRegister['id'];
     }
 }
-?>

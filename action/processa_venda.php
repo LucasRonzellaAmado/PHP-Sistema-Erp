@@ -1,6 +1,5 @@
 <?php
 require_once '../include/auth.php';
-require_once '../include/conexao.php';
 
 header('Content-Type: application/json');
 
@@ -12,201 +11,222 @@ if (!isset($_SESSION['nivel']) || !in_array($_SESSION['nivel'], ['gerente', 'ven
 csrf_verify_json();
 
 $json = file_get_contents('php://input');
-$dados = json_decode($json, true);
+$data = json_decode($json, true);
 
-if (!$dados || empty($dados['itens'])) {
+if (!$data || empty($data['itens'])) {
     echo json_encode(['sucesso' => false, 'mensagem' => 'Carrinho vazio ou dados inválidos']);
     exit;
 }
 
-$TIPOS_VENDA_VALIDOS = ['Local', 'Entrega'];
+$VALID_SALE_TYPES = ['Local', 'Entrega'];
 
 $mysql->begin_transaction();
 
 try {
-    $usuario_id = $_SESSION['id'] ?? 0;
-    $empresa_id = (int)$_SESSION['empresa_id'];
-    $cliente_avulso = (int)$_SESSION['cliente_avulso_id'];
+    $userId = $_SESSION['id'] ?? 0;
+    $companyId = (int)$_SESSION['empresa_id'];
+    $walkInCustomer = (int)$_SESSION['cliente_avulso_id'];
 
     if (empty($_SESSION['caixa_aberto']) || empty($_SESSION['id_caixa_atual'])) {
         throw new Exception("Abra o caixa antes de lançar uma venda.");
     }
-    $id_caixa   = intval($_SESSION['id_caixa_atual']);
+    $registerId   = intval($_SESSION['id_caixa_atual']);
 
-    $id_cliente  = intval($dados['id_cliente'] ?? $cliente_avulso);
-    $stmt_dono = $mysql->prepare("SELECT id FROM clientes WHERE id = ? AND empresa_id = ?");
-    $stmt_dono->bind_param("ii", $id_cliente, $empresa_id);
-    $stmt_dono->execute();
-    if (!$stmt_dono->get_result()->fetch_assoc()) {
+    $customerId  = intval($data['id_cliente'] ?? $walkInCustomer);
+    $stmtOwner = $mysql->prepare("SELECT id FROM clientes WHERE id = ? AND empresa_id = ?");
+    $stmtOwner->bind_param("ii", $customerId, $companyId);
+    $stmtOwner->execute();
+    if (!$stmtOwner->get_result()->fetch_assoc()) {
         throw new Exception("Cliente inválido.");
     }
-    $tipo_venda  = in_array($dados['tipo_venda'] ?? '', $TIPOS_VENDA_VALIDOS, true) ? $dados['tipo_venda'] : 'Local';
+    $saleType  = in_array($data['tipo_venda'] ?? '', $VALID_SALE_TYPES, true) ? $data['tipo_venda'] : 'Local';
 
-    // Forma de pagamento é sempre validada contra o cadastro (nunca aceita string livre do cliente)
-    $forma_input = $dados['forma_pagamento'] ?? 'Dinheiro';
-    $stmt_fp = $mysql->prepare("SELECT nome, permite_prazo FROM formas_pagamento WHERE nome = ? AND status = 1 AND empresa_id = ?");
-    $stmt_fp->bind_param("si", $forma_input, $empresa_id);
-    $stmt_fp->execute();
-    $forma_row = $stmt_fp->get_result()->fetch_assoc();
+    // The payment method must exist in the company catalog; free text from the client is never accepted.
+    $paymentInput = $data['forma_pagamento'] ?? 'Dinheiro';
+    $stmtPaymentMethod = $mysql->prepare("SELECT nome, permite_prazo FROM formas_pagamento WHERE nome = ? AND status = 1 AND empresa_id = ?");
+    $stmtPaymentMethod->bind_param("si", $paymentInput, $companyId);
+    $stmtPaymentMethod->execute();
+    $methodRow = $stmtPaymentMethod->get_result()->fetch_assoc();
 
-    if (!$forma_row) {
+    if (!$methodRow) {
         throw new Exception("Forma de pagamento inválida.");
     }
-    $forma_pagto = $forma_row['nome'];
-    $venda_a_prazo = (bool)$forma_row['permite_prazo'];
+    $paymentMethod = $methodRow['nome'];
+    $isCreditSale = (bool)$methodRow['permite_prazo'];
 
-    // Nunca confiar em preço/quantidade vindos do cliente: recalcula tudo a partir do banco.
-    $itens_calculados = [];
+    // Never trust client-side prices or quantities: everything is recalculated from the database.
+    $pricedItems = [];
     $total = 0.0;
 
-    foreach ($dados['itens'] as $item) {
-        $id_p = intval($item['id'] ?? 0);
-        $qtd  = intval($item['qtd'] ?? 0);
+    foreach ($data['itens'] as $item) {
+        $productId = intval($item['id'] ?? 0);
+        $qty  = intval($item['qtd'] ?? 0);
 
-        if ($id_p <= 0 || $qtd <= 0) {
+        if ($productId <= 0 || $qty <= 0) {
             throw new Exception("Item inválido no carrinho.");
         }
 
-        $stmt_p = $mysql->prepare("SELECT CASE WHEN preco_venda > 0 THEN preco_venda WHEN preco > 0 THEN preco ELSE 0 END as preco_venda, quantidade FROM estoque WHERE id = ? AND status = 'ATIVO' AND empresa_id = ? FOR UPDATE");
-        $stmt_p->bind_param("ii", $id_p, $empresa_id);
-        $stmt_p->execute();
-        $produto = $stmt_p->get_result()->fetch_assoc();
+        $stmtProduct = $mysql->prepare("SELECT CASE WHEN preco_venda > 0 THEN preco_venda WHEN preco > 0 THEN preco ELSE 0 END as preco_venda, quantidade FROM estoque WHERE id = ? AND status = 'ATIVO' AND empresa_id = ? FOR UPDATE");
+        $stmtProduct->bind_param("ii", $productId, $companyId);
+        $stmtProduct->execute();
+        $product = $stmtProduct->get_result()->fetch_assoc();
 
-        if (!$produto) {
-            throw new Exception("Produto #$id_p não encontrado ou inativo.");
+        if (!$product) {
+            throw new Exception("Produto #$productId não encontrado ou inativo.");
         }
-        if ($produto['quantidade'] < $qtd) {
-            throw new Exception("Estoque insuficiente para o produto #$id_p.");
+        if ($product['quantidade'] < $qty) {
+            throw new Exception("Estoque insuficiente para o produto #$productId.");
         }
 
-        $preco_real = (float)$produto['preco_venda'];
-        $tot_item = $qtd * $preco_real;
-        $total += $tot_item;
+        $actualPrice = (float)$product['preco_venda'];
+        $itemTotal = $qty * $actualPrice;
+        $total += $itemTotal;
 
-        $itens_calculados[] = [
-            'id' => $id_p,
-            'qtd' => $qtd,
-            'preco' => $preco_real,
-            'total' => $tot_item,
+        $pricedItems[] = [
+            'id' => $productId,
+            'qtd' => $qty,
+            'preco' => $actualPrice,
+            'total' => $itemTotal,
         ];
     }
 
-    $desconto = isset($dados['desconto']) ? max(0, floatval($dados['desconto'])) : 0;
-    $frete = 0.0;
-    if ($tipo_venda === 'Entrega' && isset($dados['entrega']['frete'])) {
-        $frete = max(0, floatval($dados['entrega']['frete']));
+    $discount = isset($data['desconto']) ? max(0, floatval($data['desconto'])) : 0;
+    $shipping = 0.0;
+    if ($saleType === 'Entrega' && isset($data['entrega']['frete'])) {
+        $shipping = max(0, floatval($data['entrega']['frete']));
     }
-    $total = max(0, $total + $frete - $desconto);
+    $total = max(0, $total + $shipping - $discount);
 
-    if ($venda_a_prazo) {
-        if ($id_cliente === $cliente_avulso) {
+    if ($isCreditSale) {
+        if ($customerId === $walkInCustomer) {
             throw new Exception("Venda a prazo exige um cliente cadastrado.");
         }
 
-        $stmt_cli = $mysql->prepare("SELECT nome, limite_credito, validar_limite FROM clientes WHERE id = ? AND empresa_id = ?");
-        $stmt_cli->bind_param("ii", $id_cliente, $empresa_id);
-        $stmt_cli->execute();
-        $cliente = $stmt_cli->get_result()->fetch_assoc();
+        $stmtCustomer = $mysql->prepare("SELECT nome, limite_credito, validar_limite FROM clientes WHERE id = ? AND empresa_id = ?");
+        $stmtCustomer->bind_param("ii", $customerId, $companyId);
+        $stmtCustomer->execute();
+        $customer = $stmtCustomer->get_result()->fetch_assoc();
 
-        if (!$cliente) {
+        if (!$customer) {
             throw new Exception("Cliente inválido.");
         }
 
-        if ((int)$cliente['validar_limite'] === 1) {
-            $stmt_deve = $mysql->prepare("SELECT COALESCE(SUM(valor), 0) as em_aberto FROM contas_receber WHERE id_cliente = ? AND status = 'Pendente' AND empresa_id = ?");
-            $stmt_deve->bind_param("ii", $id_cliente, $empresa_id);
-            $stmt_deve->execute();
-            $em_aberto = (float)$stmt_deve->get_result()->fetch_assoc()['em_aberto'];
+        if ((int)$customer['validar_limite'] === 1) {
+            $stmtDebt = $mysql->prepare("SELECT COALESCE(SUM(valor), 0) as em_aberto FROM contas_receber WHERE id_cliente = ? AND status = 'Pendente' AND empresa_id = ?");
+            $stmtDebt->bind_param("ii", $customerId, $companyId);
+            $stmtDebt->execute();
+            $outstanding = (float)$stmtDebt->get_result()->fetch_assoc()['em_aberto'];
 
-            if (($em_aberto + $total) > (float)$cliente['limite_credito']) {
-                $disponivel = max(0, (float)$cliente['limite_credito'] - $em_aberto);
-                throw new Exception("Limite de crédito insuficiente. Disponível: R$ " . number_format($disponivel, 2, ',', '.'));
+            if (($outstanding + $total) > (float)$customer['limite_credito']) {
+                $available = max(0, (float)$customer['limite_credito'] - $outstanding);
+                throw new Exception("Limite de crédito insuficiente. Disponível: R$ " . number_format($available, 2, ',', '.'));
             }
         }
     }
 
-    // Inserir Venda Principal
-    $stmt_venda = $mysql->prepare("INSERT INTO vendas (id_cliente, usuario_id, id_caixa, valor_total, forma_pagamento, tipo_venda, status_entrega, data_venda, empresa_id)
+    // Sale header
+    $stmtSale = $mysql->prepare("INSERT INTO vendas (id_cliente, usuario_id, id_caixa, valor_total, forma_pagamento, tipo_venda, status_entrega, data_venda, empresa_id)
                   VALUES (?, ?, ?, ?, ?, ?, 'Pendente', NOW(), ?)");
-    $stmt_venda->bind_param("iiidssi", $id_cliente, $usuario_id, $id_caixa, $total, $forma_pagto, $tipo_venda, $empresa_id);
+    $stmtSale->bind_param("iiidssi", $customerId, $userId, $registerId, $total, $paymentMethod, $saleType, $companyId);
 
-    if (!$stmt_venda->execute()) {
-        error_log("processa_venda.php - insert venda: " . $mysql->error);
+    if (!$stmtSale->execute()) {
+        error_log("[sale] Failed to insert sale header: " . $mysql->error);
         throw new Exception("Erro ao registrar a venda. Tente novamente.");
     }
 
-    $venda_id = $mysql->insert_id;
+    $saleId = $mysql->insert_id;
 
-    // Se for Entrega, insere os detalhes logísticos
-    if ($tipo_venda === 'Entrega' && isset($dados['entrega'])) {
-        $e      = $dados['entrega'];
-        $rua    = $e['rua'] ?? '';
-        $num    = $e['num'] ?? '';
-        $bairro = $e['bairro'] ?? '';
+    // Delivery details
+    if ($saleType === 'Entrega' && isset($data['entrega'])) {
+        $e      = $data['entrega'];
+        $street    = $e['rua'] ?? '';
+        $streetNumber    = $e['num'] ?? '';
+        $district = $e['bairro'] ?? '';
 
-        $stmt_entrega = $mysql->prepare("INSERT INTO venda_entregas (id_venda, logradouro, numero, bairro, valor_frete, empresa_id)
+        $stmtDelivery = $mysql->prepare("INSERT INTO venda_entregas (id_venda, logradouro, numero, bairro, valor_frete, empresa_id)
                         VALUES (?, ?, ?, ?, ?, ?)");
-        $stmt_entrega->bind_param("isssdi", $venda_id, $rua, $num, $bairro, $frete, $empresa_id);
+        $stmtDelivery->bind_param("isssdi", $saleId, $street, $streetNumber, $district, $shipping, $companyId);
 
-        if (!$stmt_entrega->execute()) {
+        if (!$stmtDelivery->execute()) {
             throw new Exception("Erro ao salvar dados de entrega");
         }
     }
 
-    // Inserir Itens e Baixar Estoque (preço e estoque já validados contra o banco acima)
-    $stmt_item = $mysql->prepare("INSERT INTO venda_itens (id_venda, id_produto, quantidade, preco_unitario, valor_total_item, empresa_id)
+    // Sale items and stock deduction (price and stock were validated above)
+    $stmtItem = $mysql->prepare("INSERT INTO venda_itens (id_venda, id_produto, quantidade, preco_unitario, valor_total_item, empresa_id)
                           VALUES (?, ?, ?, ?, ?, ?)");
-    $stmt_baixa = $mysql->prepare("UPDATE estoque SET quantidade = quantidade - ? WHERE id = ? AND quantidade >= ? AND empresa_id = ?");
+    $stmtStockOut = $mysql->prepare("UPDATE estoque SET quantidade = quantidade - ? WHERE id = ? AND quantidade >= ? AND empresa_id = ?");
 
-    foreach ($itens_calculados as $item) {
-        $stmt_item->bind_param("iiiddi", $venda_id, $item['id'], $item['qtd'], $item['preco'], $item['total'], $empresa_id);
-        if (!$stmt_item->execute()) {
-            error_log("processa_venda.php - insert item: " . $mysql->error);
+    foreach ($pricedItems as $item) {
+        $stmtItem->bind_param("iiiddi", $saleId, $item['id'], $item['qtd'], $item['preco'], $item['total'], $companyId);
+        if (!$stmtItem->execute()) {
+            error_log("[sale] Failed to insert sale item: " . $mysql->error);
             throw new Exception("Erro ao registrar item da venda. Tente novamente.");
         }
 
-        $stmt_baixa->bind_param("iiii", $item['qtd'], $item['id'], $item['qtd'], $empresa_id);
-        if (!$stmt_baixa->execute() || $stmt_baixa->affected_rows === 0) {
+        $stmtStockOut->bind_param("iiii", $item['qtd'], $item['id'], $item['qtd'], $companyId);
+        if (!$stmtStockOut->execute() || $stmtStockOut->affected_rows === 0) {
             throw new Exception("Erro ao baixar estoque do produto #{$item['id']}.");
         }
     }
 
-    if ($venda_a_prazo) {
-        // Venda a prazo não entra no caixa agora: vira conta a receber, baixada quando o cliente pagar
-        $descricao_cr = "Venda #$venda_id" . (!empty($cliente['nome']) ? " - " . $cliente['nome'] : '');
-        $vencimento_cr = date('Y-m-d', strtotime('+30 days'));
-        if (!empty($dados['vencimento_fiado'])) {
-            $data_informada = DateTime::createFromFormat('Y-m-d', $dados['vencimento_fiado']);
-            if ($data_informada) {
-                $vencimento_cr = $data_informada->format('Y-m-d');
+    if ($isCreditSale) {
+        // Credit sales do not hit the cash register now: they become a receivable, settled when the customer pays.
+        $receivableDescription = "Venda #$saleId" . (!empty($customer['nome']) ? " - " . $customer['nome'] : '');
+        $receivableDueDate = date('Y-m-d', strtotime('+30 days'));
+        if (!empty($data['vencimento_fiado'])) {
+            $givenDate = DateTime::createFromFormat('Y-m-d', $data['vencimento_fiado']);
+            if ($givenDate) {
+                $receivableDueDate = $givenDate->format('Y-m-d');
             }
         }
 
-        $stmt_cr = $mysql->prepare("INSERT INTO contas_receber (id_cliente, id_venda, descricao, valor, data_vencimento, status, forma_pagamento, usuario_id, empresa_id)
+        $stmtReceivable = $mysql->prepare("INSERT INTO contas_receber (id_cliente, id_venda, descricao, valor, data_vencimento, status, forma_pagamento, usuario_id, empresa_id)
                                      VALUES (?, ?, ?, ?, ?, 'Pendente', ?, ?, ?)");
-        $stmt_cr->bind_param("iisdssii", $id_cliente, $venda_id, $descricao_cr, $total, $vencimento_cr, $forma_pagto, $usuario_id, $empresa_id);
-        if (!$stmt_cr->execute()) {
-            error_log("processa_venda.php - insert contas_receber: " . $mysql->error);
+        $stmtReceivable->bind_param("iisdssii", $customerId, $saleId, $receivableDescription, $total, $receivableDueDate, $paymentMethod, $userId, $companyId);
+        if (!$stmtReceivable->execute()) {
+            error_log("[sale] Failed to insert account receivable: " . $mysql->error);
             throw new Exception("Erro ao registrar a conta a receber. Tente novamente.");
         }
     } else {
-        // Registrar entrada no caixa
-        $obs = "Venda #$venda_id";
-        $stmt_caixa = $mysql->prepare("INSERT INTO movimentacoes_caixa (caixa_id, tipo, origem, forma_pagamento, valor, observacao, empresa_id)
+        // Cash register entry
+        $note = "Venda #$saleId";
+        $stmtCashEntry = $mysql->prepare("INSERT INTO movimentacoes_caixa (caixa_id, tipo, origem, forma_pagamento, valor, observacao, empresa_id)
                                     VALUES (?, 'ENTRADA', 'Venda', ?, ?, ?, ?)");
-        $stmt_caixa->bind_param("isdsi", $id_caixa, $forma_pagto, $total, $obs, $empresa_id);
-        if (!$stmt_caixa->execute()) {
-            error_log("processa_venda.php - insert caixa: " . $mysql->error);
+        $stmtCashEntry->bind_param("isdsi", $registerId, $paymentMethod, $total, $note, $companyId);
+        if (!$stmtCashEntry->execute()) {
+            error_log("[sale] Failed to insert cash register entry: " . $mysql->error);
             throw new Exception("Erro ao registrar a movimentação de caixa. Tente novamente.");
         }
     }
 
-    $mysql->commit();
-    registrar_log($mysql, 'venda_finalizada', 'vendas', $venda_id, "Total: R$ " . number_format($total, 2, ',', '.') . ", pagamento: $forma_pagto" . ($venda_a_prazo ? ' (fiado)' : ''));
-    echo json_encode(['sucesso' => true, 'venda_id' => $venda_id]);
+    // Sale created from a quote (venda.php?orcamento=ID): approve the quote in the same transaction.
+    $quoteId = intval($data['orcamento_id'] ?? 0);
+    if ($quoteId > 0) {
+        $stmtQuote = $mysql->prepare("SELECT id FROM orcamentos WHERE id = ? AND status = 'Pendente' AND empresa_id = ? FOR UPDATE");
+        $stmtQuote->bind_param("ii", $quoteId, $companyId);
+        $stmtQuote->execute();
+        if (!$stmtQuote->get_result()->fetch_assoc()) {
+            throw new Exception("Orçamento não encontrado ou já finalizado.");
+        }
+        $stmtStatus = $mysql->prepare("UPDATE orcamentos SET status = 'Aprovado' WHERE id = ? AND empresa_id = ?");
+        $stmtStatus->bind_param("ii", $quoteId, $companyId);
+        if (!$stmtStatus->execute()) {
+            throw new Exception("Erro ao atualizar o status do orçamento.");
+        }
+    }
 
-} catch (Exception $e) {
+    $mysql->commit();
+    audit_log($mysql, 'venda_finalizada', 'vendas', $saleId, "Total: R$ " . number_format($total, 2, ',', '.') . ", pagamento: $paymentMethod" . ($isCreditSale ? ' (fiado)' : '') . ($quoteId > 0 ? ", orçamento #$quoteId" : ''));
+    if ($quoteId > 0) {
+        audit_log($mysql, 'converter_orcamento_venda', 'orcamentos', $quoteId, "Gerou venda #$saleId");
+    }
+    echo json_encode(['sucesso' => true, 'venda_id' => $saleId]);
+
+} catch (Throwable $e) {
     $mysql->rollback();
-    error_log("processa_venda.php: " . $e->getMessage());
-    echo json_encode(['sucesso' => false, 'mensagem' => $e->getMessage()]);
+    error_log("[sale] Transaction rolled back: " . $e->getMessage());
+    // Database/PHP errors may expose internals, so they are logged and replaced with a generic message.
+    $isInternal = ($e instanceof mysqli_sql_exception) || ($e instanceof Error);
+    echo json_encode(['sucesso' => false, 'mensagem' => $isInternal ? 'Erro interno ao processar a venda. Tente novamente.' : $e->getMessage()]);
 }

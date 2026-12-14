@@ -1,26 +1,25 @@
 <?php
 require_once 'include/auth.php';
-require_once 'include/conexao.php';
 
-$nivel_atual = strtolower($_SESSION['nivel']);
+$currentRole = strtolower($_SESSION['nivel']);
 
-if (!in_array($nivel_atual, ['gerente', 'vendedor', 'caixa', 'admin'])) {
+if (!in_array($currentRole, ['gerente', 'vendedor', 'caixa', 'admin'])) {
     header("Location: home.php?erro=sem_permissao");
     exit;
 }
 
-$status_filtro = $_GET['status'] ?? '';
-$data_inicio = $_GET['inicio'] ?? '';
-$data_fim = $_GET['fim'] ?? '';
+$statusFilter = $_GET['status'] ?? '';
+$startDate = $_GET['inicio'] ?? '';
+$endDate = $_GET['fim'] ?? '';
 
-$condicoes = ["o.empresa_id = ?"];
+$terms = ["o.empresa_id = ?"];
 $params = [$_SESSION['empresa_id']];
 $types = "i";
-if ($status_filtro !== '') { $condicoes[] = "o.status = ?"; $params[] = $status_filtro; $types .= "s"; }
-if ($data_inicio !== '')   { $condicoes[] = "o.data_emissao >= ?"; $params[] = $data_inicio; $types .= "s"; }
-if ($data_fim !== '')      { $condicoes[] = "o.data_emissao <= ?"; $params[] = $data_fim; $types .= "s"; }
+if ($statusFilter !== '') { $terms[] = "o.status = ?"; $params[] = $statusFilter; $types .= "s"; }
+if ($startDate !== '')   { $terms[] = "o.data_emissao >= ?"; $params[] = $startDate; $types .= "s"; }
+if ($endDate !== '')      { $terms[] = "o.data_emissao <= ?"; $params[] = $endDate; $types .= "s"; }
 
-$where = count($condicoes) > 0 ? "WHERE " . implode(" AND ", $condicoes) : "";
+$where = count($terms) > 0 ? "WHERE " . implode(" AND ", $terms) : "";
 
 $sql = "SELECT o.*, u.nome as nome_vendedor, c.nome as nome_cliente
         FROM orcamentos o
@@ -34,7 +33,7 @@ if ($params) {
     $stmt->bind_param($types, ...$params);
 }
 $stmt->execute();
-$res = $stmt->get_result();
+$result = $stmt->get_result();
 ?>
 
 <!DOCTYPE html>
@@ -65,18 +64,18 @@ $res = $stmt->get_result();
                     <label>Status</label>
                     <select name="status" class="input-erp">
                         <option value="">Todos os Status</option>
-                        <option value="Pendente" <?= $status_filtro == 'Pendente' ? 'selected' : '' ?>>Pendente</option>
-                        <option value="Aprovado" <?= $status_filtro == 'Aprovado' ? 'selected' : '' ?>>Aprovado</option>
-                        <option value="Cancelado" <?= $status_filtro == 'Cancelado' ? 'selected' : '' ?>>Cancelado</option>
+                        <option value="Pendente" <?= $statusFilter == 'Pendente' ? 'selected' : '' ?>>Pendente</option>
+                        <option value="Aprovado" <?= $statusFilter == 'Aprovado' ? 'selected' : '' ?>>Aprovado</option>
+                        <option value="Cancelado" <?= $statusFilter == 'Cancelado' ? 'selected' : '' ?>>Cancelado</option>
                     </select>
                 </div>
                 <div class="filter-item">
                     <label>Início</label>
-                    <input type="date" name="inicio" class="input-erp" value="<?= htmlspecialchars($data_inicio) ?>">
+                    <input type="date" name="inicio" class="input-erp" value="<?= htmlspecialchars($startDate) ?>">
                 </div>
                 <div class="filter-item">
                     <label>Fim</label>
-                    <input type="date" name="fim" class="input-erp" value="<?= htmlspecialchars($data_fim) ?>">
+                    <input type="date" name="fim" class="input-erp" value="<?= htmlspecialchars($endDate) ?>">
                 </div>
                 <div class="filter-item-btn">
                     <button type="submit" class="btn-filter">FILTRAR</button>
@@ -98,14 +97,14 @@ $res = $stmt->get_result();
                     </tr>
                 </thead>
                 <tbody>
-                    <?php while($o = $res->fetch_assoc()):
-                        $hoje = new DateTime();
-                        $validade = new DateTime($o['validade'] ?? 'now');
-                        $expirado = ($hoje > $validade && $o['status'] == 'Pendente');
+                    <?php while($o = $result->fetch_assoc()):
+                        $today = new DateTime();
+                        $validUntil = new DateTime($o['validade'] ?? 'now');
+                        $isExpired = ($today > $validUntil && $o['status'] == 'Pendente');
 
-                        $status_label = $o['status'] ?? '';
+                        $statusLabel = $o['status'] ?? '';
                         $class = "status-" . strtolower($o['status'] ?? '');
-                        if ($expirado) { $class = "status-expirado"; $status_label = "Expirado"; }
+                        if ($isExpired) { $class = "status-expirado"; $statusLabel = "Expirado"; }
                     ?>
                     <tr>
                         <td><strong>#<?= str_pad($o['id'], 5, '0', STR_PAD_LEFT) ?></strong></td>
@@ -115,12 +114,12 @@ $res = $stmt->get_result();
                         <td><strong>R$ <?= number_format($o['valor_total'] ?? 0, 2, ',', '.') ?></strong></td>
                         <td>
                             <span class="badge-status <?= $class ?>">
-                                <?= strtoupper($status_label) ?>
+                                <?= strtoupper($statusLabel) ?>
                             </span>
                         </td>
                         <td class="actions-cell">
                             <button class="btn-view" data-id="<?= $o['id'] ?>"><i class="bi bi-eye"></i> Detalhes</button>
-                            <?php if($o['status'] == 'Pendente' && !$expirado): ?>
+                            <?php if($o['status'] == 'Pendente' && !$isExpired): ?>
                                 <a href="aprovar_orcamento.php?id=<?= (int)$o['id'] ?>&csrf=<?= urlencode(csrf_token()) ?>" class="btn-approve" title="Aprovar"><i class="bi bi-check-lg"></i></a>
                             <?php endif; ?>
                         </td>

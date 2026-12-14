@@ -1,62 +1,68 @@
 <?php
 require_once 'include/auth.php';
-require_once 'include/conexao.php';
 
 if (!in_array($_SESSION['nivel'], ['gerente', 'caixa', 'admin'])) {
     header("Location: home.php?erro=sem_permissao");
     exit;
 }
 
-$caixa_id_sessao = $_SESSION['id_caixa_atual'] ?? null;
+$sessionRegisterId = $_SESSION['id_caixa_atual'] ?? null;
 
-function limparValor($valor) {
-    $valor = str_replace('.', '', $valor);
-    $valor = str_replace(',', '.', $valor);
-    return floatval($valor);
-}
+$registerResult = $mysql->query("SELECT * FROM controle_caixas WHERE id = '" . (int)$sessionRegisterId . "' AND status = 'Aberto' AND empresa_id = " . (int)$_SESSION['empresa_id'] . " LIMIT 1");
+$register = $registerResult->fetch_assoc();
 
-$res_caixa = $mysql->query("SELECT * FROM controle_caixas WHERE id = '" . (int)$caixa_id_sessao . "' AND status = 'Aberto' AND empresa_id = " . (int)$_SESSION['empresa_id'] . " LIMIT 1");
-$caixa = $res_caixa->fetch_assoc();
-
-if (!$caixa) { 
+if (!$register) { 
     header("Location: caixa.php?erro=nenhum_caixa_aberto"); 
     exit; 
 }
 
-$caixa_id = $caixa['id'];
-$formas_exibicao = ['Dinheiro' => 0, 'Cartão de Crédito' => 0, 'Cartão de Débito' => 0, 'PIX' => 0];
+$registerId = $register['id'];
+$totalsByMethod = ['Dinheiro' => 0, 'Cartão de Crédito' => 0, 'Cartão de Débito' => 0, 'PIX' => 0];
 
-$res_mov = $mysql->query("SELECT forma_pagamento, valor, tipo FROM movimentacoes_caixa WHERE caixa_id = $caixa_id AND empresa_id = " . (int)$_SESSION['empresa_id']);
-$saldo_movimentacoes = 0;
+$movements = $mysql->query("SELECT forma_pagamento, valor, tipo FROM movimentacoes_caixa WHERE caixa_id = $registerId AND empresa_id = " . (int)$_SESSION['empresa_id']);
+$movementsBalance = 0;
 
-while ($m = $res_mov->fetch_assoc()) {
-    $valor = (float)$m['valor'];
-    $valor_ajustado = ($m['tipo'] === 'ENTRADA') ? $valor : -$valor;
-    $fp = mb_strtoupper($m['forma_pagamento'], 'UTF-8');
+while ($movement = $movements->fetch_assoc()) {
+    $amount = (float)$movement['valor'];
+    $signedAmount = ($movement['tipo'] === 'ENTRADA') ? $amount : -$amount;
+    $method = mb_strtoupper($movement['forma_pagamento'], 'UTF-8');
 
-    if (strpos($fp, 'DINHEIRO') !== false) $formas_exibicao['Dinheiro'] += $valor_ajustado;
-    elseif (strpos($fp, 'CRÉDITO') !== false || strpos($fp, 'CREDITO') !== false) $formas_exibicao['Cartão de Crédito'] += $valor_ajustado;
-    elseif (strpos($fp, 'DÉBITO') !== false || strpos($fp, 'DEBITO') !== false) $formas_exibicao['Cartão de Débito'] += $valor_ajustado;
-    elseif (strpos($fp, 'PIX') !== false) $formas_exibicao['PIX'] += $valor_ajustado;
+    if (strpos($method, 'DINHEIRO') !== false) $totalsByMethod['Dinheiro'] += $signedAmount;
+    elseif (strpos($method, 'CRÉDITO') !== false || strpos($method, 'CREDITO') !== false) $totalsByMethod['Cartão de Crédito'] += $signedAmount;
+    elseif (strpos($method, 'DÉBITO') !== false || strpos($method, 'DEBITO') !== false) $totalsByMethod['Cartão de Débito'] += $signedAmount;
+    elseif (strpos($method, 'PIX') !== false) $totalsByMethod['PIX'] += $signedAmount;
 
-    $saldo_movimentacoes += $valor_ajustado;
+    $movementsBalance += $signedAmount;
 }
 
-$saldo_esperado = (float)$caixa['valor_inicial'] + $saldo_movimentacoes;
+$expectedBalance = (float)$register['valor_inicial'] + $movementsBalance;
 
 if (isset($_POST['confirmar_fechamento'])) {
     csrf_verify_form();
 
-    $valor_contado = limparValor($_POST['valor_total_final']);
-    $data_fechamento = date('Y-m-d H:i:s');
+    // fechamento.js posts a plain decimal string ("150.00"), not a pt-BR formatted value.
+    $countedAmount = round((float)($_POST['valor_total_final'] ?? 0), 2);
+    $closedAt = date('Y-m-d H:i:s');
+    $companyId = (int)$_SESSION['empresa_id'];
 
-    $sql = "UPDATE controle_caixas SET valor_fechamento_esperado = ?, valor_fechamento_contado = ?, status = 'Fechado', data_fechamento = ? WHERE id = ? AND empresa_id = ?";
-    $stmt = $mysql->prepare($sql);
-    $stmt->bind_param("ddsii", $saldo_esperado, $valor_contado, $data_fechamento, $caixa_id, $_SESSION['empresa_id']);
+    try {
+        $sql = "UPDATE controle_caixas SET valor_fechamento_esperado = ?, valor_fechamento_contado = ?, status = 'Fechado', data_fechamento = ? WHERE id = ? AND empresa_id = ?";
+        $stmt = $mysql->prepare($sql);
+        $stmt->bind_param("ddsii", $expectedBalance, $countedAmount, $closedAt, $registerId, $companyId);
+        $isClosed = $stmt->execute();
+        if (!$isClosed) {
+            error_log("[cash-register] Closing failed: " . $stmt->error);
+            $closingError = 'Não foi possível fechar o caixa. Verifique se a migration 008 foi aplicada no banco.';
+        }
+    } catch (Throwable $e) {
+        error_log("[cash-register] Closing failed: " . $e->getMessage());
+        $isClosed = false;
+        $closingError = 'Não foi possível fechar o caixa. Verifique se a migration 008 foi aplicada no banco.';
+    }
 
-    if ($stmt->execute()) {
-        $diferenca = $valor_contado - $saldo_esperado;
-        registrar_log($mysql, 'fechar_caixa', 'controle_caixas', $caixa_id, "Esperado: R$ " . number_format($saldo_esperado, 2, ',', '.') . ", Contado: R$ " . number_format($valor_contado, 2, ',', '.') . ", Diferença: R$ " . number_format($diferenca, 2, ',', '.'));
+    if ($isClosed) {
+        $difference = $countedAmount - $expectedBalance;
+        audit_log($mysql, 'fechar_caixa', 'controle_caixas', $registerId, "Esperado: R$ " . number_format($expectedBalance, 2, ',', '.') . ", Contado: R$ " . number_format($countedAmount, 2, ',', '.') . ", Diferença: R$ " . number_format($difference, 2, ',', '.'));
         unset($_SESSION['caixa_aberto'], $_SESSION['id_caixa_atual']);
         header("Location: caixa.php?msg=caixa_fechado_sucesso");
         exit;
@@ -79,6 +85,9 @@ if (isset($_POST['confirmar_fechamento'])) {
         <div class="header-fechamento">
             <h2><i class="bi bi-lock"></i> Fechamento de Turno</h2>
             <p>Compare os valores do sistema com o dinheiro físico no caixa.</p>
+            <?php if (!empty($closingError)): ?>
+                <p style="color:#dc2626; font-weight:bold;"><?= htmlspecialchars($closingError) ?></p>
+            <?php endif; ?>
         </div>
 
         <form method="post" id="formFechamento">
@@ -90,17 +99,17 @@ if (isset($_POST['confirmar_fechamento'])) {
                         <table class="tabela-resumo">
                             <tr>
                                 <td>Fundo de Caixa (Abertura)</td>
-                                <td class="val-resumo">R$ <?= number_format($caixa['valor_inicial'], 2, ',', '.') ?></td>
+                                <td class="val-resumo">R$ <?= number_format($register['valor_inicial'], 2, ',', '.') ?></td>
                             </tr>
-                            <?php foreach ($formas_exibicao as $nome => $valor): ?>
+                            <?php foreach ($totalsByMethod as $name => $amount): ?>
                             <tr>
-                                <td>Vendas em <?= $nome ?></td>
-                                <td class="val-resumo">R$ <?= number_format($valor, 2, ',', '.') ?></td>
+                                <td>Vendas em <?= $name ?></td>
+                                <td class="val-resumo">R$ <?= number_format($amount, 2, ',', '.') ?></td>
                             </tr>
                             <?php endforeach; ?>
                             <tr class="linha-total">
                                 <td>TOTAL ESPERADO</td>
-                                <td class="val-resumo" id="esperado-js" data-valor="<?= $saldo_esperado ?>">R$ <?= number_format($saldo_esperado, 2, ',', '.') ?></td>
+                                <td class="val-resumo" id="esperado-js" data-valor="<?= $expectedBalance ?>">R$ <?= number_format($expectedBalance, 2, ',', '.') ?></td>
                             </tr>
                         </table>
                     </div>

@@ -1,6 +1,5 @@
 <?php
 require_once '../include/auth.php';
-require_once '../include/conexao.php';
 
 if (!isset($_SESSION['nivel']) || !in_array($_SESSION['nivel'], ['gerente', 'vendedor', 'caixa', 'admin'])) {
     exit("<div style='padding:20px; color:red; text-align:center;'>Sem permissão para esta ação.</div>");
@@ -12,28 +11,28 @@ if ($id <= 0) {
     exit("<div style='padding:20px; color:red; text-align:center;'>ID de venda inválido.</div>");
 }
 
-$stmt_venda = $mysql->prepare("SELECT v.*, u.nome as vendedor_nome
+$stmtSale = $mysql->prepare("SELECT v.*, u.nome as vendedor_nome
                              FROM vendas v
                              LEFT JOIN usuarios u ON v.usuario_id = u.id
                              WHERE v.id = ? AND v.empresa_id = ?");
-$stmt_venda->bind_param("ii", $id, $_SESSION['empresa_id']);
-$stmt_venda->execute();
-$venda = $stmt_venda->get_result()->fetch_assoc();
+$stmtSale->bind_param("ii", $id, $_SESSION['empresa_id']);
+$stmtSale->execute();
+$sale = $stmtSale->get_result()->fetch_assoc();
 
-if (!$venda) {
+if (!$sale) {
     exit("<div style='padding:20px; color:red; text-align:center;'>Venda não encontrada no banco de dados.</div>");
 }
 
-$stmt_itens = $mysql->prepare("SELECT vi.*, e.nome as produto_nome
+$stmtItems = $mysql->prepare("SELECT vi.*, e.nome as produto_nome
               FROM venda_itens vi
               LEFT JOIN estoque e ON vi.id_produto = e.id
               WHERE vi.id_venda = ? AND vi.empresa_id = ?");
-$stmt_itens->bind_param("ii", $id, $_SESSION['empresa_id']);
-$stmt_itens->execute();
-$itens = $stmt_itens->get_result();
+$stmtItems->bind_param("ii", $id, $_SESSION['empresa_id']);
+$stmtItems->execute();
+$items = $stmtItems->get_result();
 
-$data_venda = $venda['data_venda'] ? date('d/m/Y H:i', strtotime($venda['data_venda'])) : '---';
-$forma_pgto = $venda['forma_pagamento'] ?? 'Não informada';
+$saleDate = $sale['data_venda'] ? date('d/m/Y H:i', strtotime($sale['data_venda'])) : '---';
+$paymentMethodName = $sale['forma_pagamento'] ?? 'Não informada';
 ?>
 
 <div style="font-family: 'Inter', sans-serif; color: #1e293b;">
@@ -41,7 +40,7 @@ $forma_pgto = $venda['forma_pagamento'] ?? 'Não informada';
         <div>
             <h2 style="margin:0; color: #0f172a; font-size: 1.5rem;">Venda #<?= str_pad($id, 5, '0', STR_PAD_LEFT) ?></h2>
             <p style="margin: 5px 0 0; color: #64748b; font-size: 14px;">
-                📅 <?= $data_venda ?> | 👤 Vendedor: <?= htmlspecialchars($venda['vendedor_nome'] ?? 'Sistema') ?>
+                📅 <?= $saleDate ?> | 👤 Vendedor: <?= htmlspecialchars($sale['vendedor_nome'] ?? 'Sistema') ?>
             </p>
         </div>
         <div style="text-align: right;">
@@ -62,8 +61,8 @@ $forma_pgto = $venda['forma_pagamento'] ?? 'Não informada';
                 </tr>
             </thead>
             <tbody>
-                <?php if($itens && $itens->num_rows > 0): ?>
-                    <?php while($item = $itens->fetch_assoc()): ?>
+                <?php if($items && $items->num_rows > 0): ?>
+                    <?php while($item = $items->fetch_assoc()): ?>
                     <tr>
                         <td style="padding: 12px 15px; border-bottom: 1px solid #f1f5f9; font-weight: 500;">
                             <?= htmlspecialchars($item['produto_nome'] ?? "Produto ID: ".$item['id_produto']) ?>
@@ -87,12 +86,12 @@ $forma_pgto = $venda['forma_pagamento'] ?? 'Não informada';
     <div style="margin-top: 25px; display: grid; grid-template-columns: 1fr 1fr; gap: 20px;">
         <div style="padding: 15px; background: #f8fafc; border-radius: 10px; border: 1px solid #e2e8f0;">
             <small style="color: #64748b; font-weight: bold; text-transform: uppercase; font-size: 10px; display: block; margin-bottom: 5px;">Forma de Pagamento</small>
-            <strong style="font-size: 16px; color: #1e293b;">💳 <?= htmlspecialchars($forma_pgto) ?></strong>
+            <strong style="font-size: 16px; color: #1e293b;">💳 <?= htmlspecialchars($paymentMethodName) ?></strong>
         </div>
         
         <div style="padding: 15px; background: #eff6ff; border-radius: 10px; border: 1px solid #bfdbfe; text-align: right;">
             <small style="color: #3b82f6; font-weight: bold; text-transform: uppercase; font-size: 10px; display: block; margin-bottom: 5px;">Valor Total Líquido</small>
-            <strong style="font-size: 22px; color: #1d4ed8;">R$ <?= number_format($venda['valor_total'] ?? 0, 2, ',', '.') ?></strong>
+            <strong style="font-size: 22px; color: #1d4ed8;">R$ <?= number_format($sale['valor_total'] ?? 0, 2, ',', '.') ?></strong>
         </div>
     </div>
 

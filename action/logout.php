@@ -1,11 +1,11 @@
 <?php
 require_once '../include/session.php';
-iniciar_sessao_segura();
+start_secure_session();
 require_once '../include/conexao.php';
 require_once '../include/auditoria.php';
 
 if (isset($_SESSION['id'])) {
-    registrar_log($mysql, 'logout', 'usuarios', $_SESSION['id']);
+    audit_log($mysql, 'logout', 'usuarios', $_SESSION['id']);
 }
 
 session_unset();

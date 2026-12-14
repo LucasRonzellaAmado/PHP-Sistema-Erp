@@ -1,52 +1,51 @@
 <?php
 require_once 'include/auth.php';
-require_once 'include/conexao.php';
 
-if (!isset($_SESSION['nivel']) || strtolower($_SESSION['nivel']) !== 'admin') {
+if (!isset($_SESSION['nivel']) || !in_array(strtolower($_SESSION['nivel']), ['admin', 'gerente'], true)) {
     header("Location: home.php?erro=sem_permissao");
     exit;
 }
 
-$acao_filtro = $_GET['acao'] ?? '';
-$usuario_filtro = isset($_GET['usuario_id']) ? intval($_GET['usuario_id']) : 0;
-$pagina = max(1, intval($_GET['pagina'] ?? 1));
-$por_pagina = 50;
-$offset = ($pagina - 1) * $por_pagina;
+$actionFilter = $_GET['acao'] ?? '';
+$userFilter = isset($_GET['usuario_id']) ? intval($_GET['usuario_id']) : 0;
+$page = max(1, intval($_GET['pagina'] ?? 1));
+$perPage = 50;
+$offset = ($page - 1) * $perPage;
 
 $where = ['empresa_id = ?'];
 $params = [$_SESSION['empresa_id']];
 $types = 'i';
 
-if ($acao_filtro !== '') {
+if ($actionFilter !== '') {
     $where[] = "acao = ?";
-    $params[] = $acao_filtro;
+    $params[] = $actionFilter;
     $types .= 's';
 }
-if ($usuario_filtro > 0) {
+if ($userFilter > 0) {
     $where[] = "usuario_id = ?";
-    $params[] = $usuario_filtro;
+    $params[] = $userFilter;
     $types .= 'i';
 }
 
-$where_sql = $where ? ('WHERE ' . implode(' AND ', $where)) : '';
+$whereSql = $where ? ('WHERE ' . implode(' AND ', $where)) : '';
 
-$stmt_count = $mysql->prepare("SELECT COUNT(*) as total FROM log_auditoria $where_sql");
-if ($params) $stmt_count->bind_param($types, ...$params);
-$stmt_count->execute();
-$total_registros = $stmt_count->get_result()->fetch_assoc()['total'];
-$total_paginas = max(1, ceil($total_registros / $por_pagina));
+$stmtCount = $mysql->prepare("SELECT COUNT(*) as total FROM log_auditoria $whereSql");
+if ($params) $stmtCount->bind_param($types, ...$params);
+$stmtCount->execute();
+$totalRows = $stmtCount->get_result()->fetch_assoc()['total'];
+$totalPages = max(1, ceil($totalRows / $perPage));
 
-$sql = "SELECT * FROM log_auditoria $where_sql ORDER BY data_hora DESC LIMIT ? OFFSET ?";
+$sql = "SELECT * FROM log_auditoria $whereSql ORDER BY data_hora DESC LIMIT ? OFFSET ?";
 $stmt = $mysql->prepare($sql);
-$params_com_paginacao = $params;
-$params_com_paginacao[] = $por_pagina;
-$params_com_paginacao[] = $offset;
-$stmt->bind_param($types . 'ii', ...$params_com_paginacao);
+$pagedParams = $params;
+$pagedParams[] = $perPage;
+$pagedParams[] = $offset;
+$stmt->bind_param($types . 'ii', ...$pagedParams);
 $stmt->execute();
-$res = $stmt->get_result();
+$result = $stmt->get_result();
 
-$res_acoes = $mysql->query("SELECT DISTINCT acao FROM log_auditoria WHERE empresa_id = " . (int)$_SESSION['empresa_id'] . " ORDER BY acao ASC");
-$res_usuarios = $mysql->query("SELECT id, nome FROM usuarios WHERE empresa_id = " . (int)$_SESSION['empresa_id'] . " ORDER BY nome ASC");
+$actions = $mysql->query("SELECT DISTINCT acao FROM log_auditoria WHERE empresa_id = " . (int)$_SESSION['empresa_id'] . " ORDER BY acao ASC");
+$users = $mysql->query("SELECT id, nome FROM usuarios WHERE empresa_id = " . (int)$_SESSION['empresa_id'] . " ORDER BY nome ASC");
 ?>
 <!DOCTYPE html>
 <html lang="pt-br">
@@ -72,14 +71,14 @@ $res_usuarios = $mysql->query("SELECT id, nome FROM usuarios WHERE empresa_id = 
             <form method="GET" style="display:flex; gap:10px; margin-bottom:15px; flex-wrap:wrap;">
                 <select name="acao" class="input-erp">
                     <option value="">Todas as ações</option>
-                    <?php while ($a = $res_acoes->fetch_assoc()): ?>
-                        <option value="<?= htmlspecialchars($a['acao']) ?>" <?= $acao_filtro === $a['acao'] ? 'selected' : '' ?>><?= htmlspecialchars($a['acao']) ?></option>
+                    <?php while ($a = $actions->fetch_assoc()): ?>
+                        <option value="<?= htmlspecialchars($a['acao']) ?>" <?= $actionFilter === $a['acao'] ? 'selected' : '' ?>><?= htmlspecialchars($a['acao']) ?></option>
                     <?php endwhile; ?>
                 </select>
                 <select name="usuario_id" class="input-erp">
                     <option value="">Todos os usuários</option>
-                    <?php while ($u = $res_usuarios->fetch_assoc()): ?>
-                        <option value="<?= (int)$u['id'] ?>" <?= $usuario_filtro === (int)$u['id'] ? 'selected' : '' ?>><?= htmlspecialchars($u['nome']) ?></option>
+                    <?php while ($u = $users->fetch_assoc()): ?>
+                        <option value="<?= (int)$u['id'] ?>" <?= $userFilter === (int)$u['id'] ? 'selected' : '' ?>><?= htmlspecialchars($u['nome']) ?></option>
                     <?php endwhile; ?>
                 </select>
                 <button type="submit" class="btn-filtrar">Filtrar</button>
@@ -89,8 +88,8 @@ $res_usuarios = $mysql->query("SELECT id, nome FROM usuarios WHERE empresa_id = 
                 <table class="table-erp">
                     <thead><tr><th>Data/Hora</th><th>Usuário</th><th>Ação</th><th>Entidade</th><th>Detalhes</th><th>IP</th></tr></thead>
                     <tbody>
-                        <?php if ($res->num_rows > 0): ?>
-                            <?php while ($row = $res->fetch_assoc()): ?>
+                        <?php if ($result->num_rows > 0): ?>
+                            <?php while ($row = $result->fetch_assoc()): ?>
                             <tr>
                                 <td><?= date('d/m/Y H:i:s', strtotime($row['data_hora'])) ?></td>
                                 <td><?= htmlspecialchars($row['usuario_nome'] ?? 'Sistema') ?></td>
@@ -108,13 +107,13 @@ $res_usuarios = $mysql->query("SELECT id, nome FROM usuarios WHERE empresa_id = 
             </div>
 
             <div style="display:flex; justify-content:space-between; align-items:center; margin-top:15px;">
-                <small>Página <?= $pagina ?> de <?= $total_paginas ?> (<?= $total_registros ?> registros)</small>
+                <small>Página <?= $page ?> de <?= $totalPages ?> (<?= $totalRows ?> registros)</small>
                 <div style="display:flex; gap:10px;">
-                    <?php if ($pagina > 1): ?>
-                        <a href="?pagina=<?= $pagina - 1 ?>&acao=<?= urlencode($acao_filtro) ?>&usuario_id=<?= $usuario_filtro ?>" class="btn-voltar"><i class="bi bi-arrow-left"></i> Anterior</a>
+                    <?php if ($page > 1): ?>
+                        <a href="?pagina=<?= $page - 1 ?>&acao=<?= urlencode($actionFilter) ?>&usuario_id=<?= $userFilter ?>" class="btn-voltar"><i class="bi bi-arrow-left"></i> Anterior</a>
                     <?php endif; ?>
-                    <?php if ($pagina < $total_paginas): ?>
-                        <a href="?pagina=<?= $pagina + 1 ?>&acao=<?= urlencode($acao_filtro) ?>&usuario_id=<?= $usuario_filtro ?>" class="btn-voltar">Próxima <i class="bi bi-arrow-right"></i></a>
+                    <?php if ($page < $totalPages): ?>
+                        <a href="?pagina=<?= $page + 1 ?>&acao=<?= urlencode($actionFilter) ?>&usuario_id=<?= $userFilter ?>" class="btn-voltar">Próxima <i class="bi bi-arrow-right"></i></a>
                     <?php endif; ?>
                 </div>
             </div>

@@ -1,5 +1,4 @@
--- Tabelas que o módulo de Pedido de Compra sempre esperou que existissem, mas nunca existiram
--- no banco real (confirmado via SHOW TABLES) — por isso "Enviar Ordem de Compra" nunca funcionou.
+-- 005: Purchase order header and items.
 
 CREATE TABLE IF NOT EXISTS pedidos_compra (
     id INT AUTO_INCREMENT PRIMARY KEY,

@@ -1,5 +1,4 @@
--- Cadastros mestres: categorias, marcas e formas de pagamento
--- Rode este script uma vez no banco "erp" antes de usar categorias.php, marcas.php e formas_pagamento.php
+-- 001: Master data tables: categories, brands and payment methods.
 
 CREATE TABLE IF NOT EXISTS categorias (
     id INT AUTO_INCREMENT PRIMARY KEY,
@@ -23,7 +22,7 @@ CREATE TABLE IF NOT EXISTS formas_pagamento (
     UNIQUE KEY uq_forma_pagamento_nome (nome)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- Formas de pagamento que o sistema já usava no código (fica tudo configurável a partir de agora)
+-- Default payment methods.
 INSERT IGNORE INTO formas_pagamento (nome, permite_prazo) VALUES
     ('Dinheiro', 0),
     ('Pix', 0),
@@ -31,8 +30,7 @@ INSERT IGNORE INTO formas_pagamento (nome, permite_prazo) VALUES
     ('Cartão Crédito', 0),
     ('Fiado', 1);
 
--- Opcional: aproveita os valores de texto já usados em estoque.categoria/estoque.marca
--- para popular os cadastros (evita começar do zero). Rode depois de criar as tabelas acima.
+-- Backfill categories and brands from the free-text values already stored in estoque.
 INSERT IGNORE INTO categorias (nome)
     SELECT DISTINCT categoria FROM estoque WHERE categoria IS NOT NULL AND categoria != '';
 
