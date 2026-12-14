@@ -42,6 +42,7 @@ $paymentMethods = $mysql->query("SELECT nome, permite_prazo FROM formas_pagament
 <html lang="pt-br">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>NexusFlow - PDV</title>
     <link rel="stylesheet" href="assents/layout.css">
     <link rel="stylesheet" href="assents/pdv_venda.css">

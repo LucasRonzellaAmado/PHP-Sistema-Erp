@@ -1,0 +1,117 @@
+/*
+ * Shared responsive rules for phones and tablets.
+ * Loaded by include/sidebar.php after each page's own stylesheet.
+ */
+
+.mobile-topbar,
+.sidebar-backdrop { display: none; }
+
+/* Media, tables and modals never overflow the screen. */
+img, canvas, svg { max-width: 100%; }
+
+/* ---------- Tablet (icon-only sidebar, from sidebar.css) ---------- */
+@media (max-width: 992px) {
+    .pdv-grid { grid-template-columns: 1fr !important; flex-direction: column; }
+    .col-lateral { width: 100%; position: static; min-width: 0; }
+    .charts-container { grid-template-columns: 1fr !important; }
+}
+
+/* ---------- Phone ---------- */
+@media (max-width: 768px) {
+    body { display: block; }
+    .container { display: block !important; }
+
+    /* Top bar with the menu button */
+    .mobile-topbar {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        position: sticky;
+        top: 0;
+        z-index: 1100;
+        height: 56px;
+        padding: 0 12px;
+        background: #0f2942;
+        color: #fff;
+    }
+    .mobile-menu-btn {
+        background: transparent;
+        border: 0;
+        color: #fff;
+        font-size: 28px;
+        line-height: 1;
+        cursor: pointer;
+        padding: 4px 6px;
+    }
+    .mobile-topbar-title { font-weight: 700; font-size: 17px; }
+
+    /* Off-canvas sidebar */
+    .sidebar {
+        width: 260px !important;
+        transform: translateX(-100%);
+        z-index: 1200;
+        box-shadow: 4px 0 20px rgba(0, 0, 0, 0.25);
+    }
+    .sidebar span { display: inline !important; }
+    .sidebar .logo img { max-width: 120px !important; }
+    .sidebar .menu a { justify-content: flex-start !important; padding: 12px 22px !important; }
+    body.sidebar-open .sidebar { transform: translateX(0); }
+    body.sidebar-open .sidebar-backdrop {
+        display: block;
+        position: fixed;
+        inset: 0;
+        background: rgba(15, 23, 42, 0.5);
+        z-index: 1150;
+    }
+
+    /* Content takes the full width */
+    .conteudo {
+        margin-left: 0 !important;
+        width: 100% !important;
+        padding: 14px !important;
+    }
+    .card-erp { padding: 16px; border-radius: 10px; max-width: 100% !important; }
+
+    h1 { font-size: 1.35rem; }
+    h2 { font-size: 1.2rem; }
+
+    /* Forms stack vertically; 16px avoids iOS zoom on focus */
+    .row, .grid-form, .form-row { flex-direction: column; grid-template-columns: 1fr !important; }
+    .col, .col-2, .col-3, .col-4 { width: 100%; min-width: 0 !important; flex: 1 1 100% !important; }
+    input, select, textarea { font-size: 16px; }
+
+    /* Tables scroll sideways instead of breaking the page */
+    .conteudo table {
+        display: block;
+        width: 100%;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        white-space: nowrap;
+    }
+
+    /* Grids and card lists become one column */
+    .dashboard-grid,
+    .resumo-caixa,
+    .grid-entregas,
+    [class*="grid"] { grid-template-columns: 1fr !important; }
+
+    /* Headers with actions wrap instead of overflowing */
+    header, .fiscal-header, .header-vendas, .page-header, .filtros-venda, .filters form {
+        flex-wrap: wrap;
+        gap: 10px;
+    }
+    .filtros-venda > *, .filters form > * { flex: 1 1 100%; }
+
+    /* Modals fit the screen */
+    .modal-content, .modal-card {
+        width: 94% !important;
+        max-width: 94% !important;
+        margin: 20px auto !important;
+        padding: 18px !important;
+    }
+
+    /* SweetAlert dialogs */
+    .swal2-popup { width: 92% !important; }
+
+    .btn-primary, .btn-finalizar, .btn-warning { width: 100%; }
+}

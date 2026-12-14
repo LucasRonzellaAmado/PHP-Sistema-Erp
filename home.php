@@ -56,6 +56,7 @@ while($row = $statsResult->fetch_assoc()){
 <html lang="pt-br">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>NexusFlow - Dashboard Comercial</title>
     <link rel="stylesheet" href="assents/layout.css">
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
