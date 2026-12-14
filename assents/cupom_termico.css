@@ -38,6 +38,6 @@ td { padding: 2px 0; vertical-align: top; }
 
 @media print { 
     .no-print { display: none; } 
-    body { box-sizing: border-box; width: 72mm; padding: 1mm 2mm; margin: 0 auto; }
+    body { box-sizing: border-box; width: 100%; max-width: 72mm; padding: 0 1mm; margin: 0; }
     .footer-space { padding-bottom: 4mm; }
 }
