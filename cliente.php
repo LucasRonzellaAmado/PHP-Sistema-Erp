@@ -195,7 +195,7 @@ while($row = $customers->fetch_assoc()){
     </div>
 </div>
 
-<script>const customerList = <?= json_encode($customersJson) ?>;</script>
+<script>const customerList = <?= json_encode($customersJson, JSON_INVALID_UTF8_SUBSTITUTE | JSON_HEX_TAG | JSON_HEX_AMP) ?: '[]' ?>;</script>
 <script src="assents/cliente.js"></script>
 <?= $alertScript ?>
 </body>
