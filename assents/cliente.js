@@ -32,7 +32,73 @@ inputSearch.addEventListener('input', function() {
     }
 });
 
+let selectedCustomerId = 0;
+
+function setField(id, value) {
+    const el = document.getElementById(id);
+    if (el) el.value = value ?? '';
+}
+
+function editSelectedCustomer() {
+    if (!selectedCustomerId) return;
+    fetch(`api/get_cliente.php?id_cliente=${selectedCustomerId}`)
+        .then(r => r.json())
+        .then(payload => {
+            if (!payload.sucesso) {
+                Swal.fire('Erro', payload.mensagem || 'Não foi possível carregar o cliente.', 'error');
+                return;
+            }
+            const c = payload.cliente;
+            setField('cliente_id', c.id);
+            setField('tipo_pessoa', c.tipo_pessoa || 'PF');
+            toggleFields(c.tipo_pessoa || 'PF');
+            setField('f_nome', c.nome);
+            setField('f_nome_fantasia', c.nome_fantasia);
+            setField('f_cpf_cnpj', c.cpf_cnpj);
+            setField('f_celular', c.celular);
+            setField('cep', c.cep);
+            setField('logradouro', c.endereco);
+            setField('f_numero', c.numero);
+            setField('bairro', c.bairro);
+            setField('cidade', c.cidade);
+            setField('uf', c.estado);
+
+            setField('f_validar_limite', String(c.validar_limite));
+            const limitInput = document.getElementById('limite_credito');
+            if (c.validar_limite === 1) {
+                limitInput.readOnly = false;
+                limitInput.value = c.limite_credito.toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+            } else {
+                limitInput.readOnly = true;
+                limitInput.value = 'ILIMITADO';
+            }
+
+            document.getElementById('form_title').innerText = `Editar Cliente #${c.id}`;
+            document.getElementById('btn_submit_cliente').innerText = 'Salvar Alterações';
+            document.getElementById('btn_cancel_edit').style.display = 'inline-block';
+
+            const form = document.getElementById('form_cadastro');
+            if (form.classList.contains('collapsed')) toggleCard('form_cadastro', 'icon_cad');
+            window.scrollTo({top: 0, behavior: 'smooth'});
+        })
+        .catch(() => Swal.fire('Erro', 'Erro de conexão.', 'error'));
+}
+
+function cancelEdit() {
+    window.location = 'cliente.php';
+}
+
+function confirmUpdate(id, name) {
+    Swal.fire({
+        title: 'Cliente Atualizado!',
+        html: `<div class="swal-custom-box"><b>ID:</b> #${escapeHtml(id)}<br><b>Nome:</b> ${escapeHtml(name)}</div>`,
+        icon: 'success', confirmButtonColor: '#2563eb'
+    }).then(() => { window.location = 'cliente.php'; });
+}
+
 function loadHistory(customerId) {
+    selectedCustomerId = customerId;
+    document.getElementById('box_editar_cliente').style.display = 'block';
     const body = document.getElementById('corpo_historico');
     body.innerHTML = "<tr><td colspan='7' style='text-align:center;'>Carregando dados...</td></tr>";
 
