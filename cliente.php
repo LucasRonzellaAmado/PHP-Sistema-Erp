@@ -1,56 +1,56 @@
 <?php
 require_once 'include/auth.php';
-require_once 'include/conexao.php';
 
 if (!isset($_SESSION['nivel']) || !in_array($_SESSION['nivel'], ['gerente', 'vendedor', 'admin'])) {
     header("Location: home.php?erro=sem_permissao");
     exit;
 }
 
-function limparValorMoeda($valor) {
-    $valor = str_replace('.', '', $valor);
-    $valor = str_replace(',', '.', $valor);
-    return floatval($valor);
+function parseCurrencyValue($amount) {
+    $amount = str_replace('.', '', $amount);
+    $amount = str_replace(',', '.', $amount);
+    return floatval($amount);
 }
 
-$alert_script = "";
+$alertScript = "";
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_verify_form();
 
-    $tipo = in_array($_POST['tipo_pessoa'] ?? '', ['PF', 'PJ'], true) ? $_POST['tipo_pessoa'] : 'PF';
-    $nome = $_POST['nome'] ?? '';
-    $fantasia = $_POST['nome_fantasia'] ?? '';
-    $cpf_cnpj = $_POST['cpf_cnpj'] ?? '';
+    $type = in_array($_POST['tipo_pessoa'] ?? '', ['PF', 'PJ'], true) ? $_POST['tipo_pessoa'] : 'PF';
+    $name = $_POST['nome'] ?? '';
+    $tradeName = $_POST['nome_fantasia'] ?? '';
+    $taxId = $_POST['cpf_cnpj'] ?? '';
     $email = $_POST['email'] ?? '';
-    $celular = $_POST['celular'] ?? '';
+    $mobile = $_POST['celular'] ?? '';
     $cep = $_POST['cep'] ?? '';
-    $endereco = $_POST['endereco'] ?? '';
-    $numero = $_POST['numero'] ?? '';
-    $bairro = $_POST['bairro'] ?? '';
-    $cidade = $_POST['cidade'] ?? '';
-    $estado = $_POST['estado'] ?? '';
+    $address = $_POST['endereco'] ?? '';
+    $number = $_POST['numero'] ?? '';
+    $district = $_POST['bairro'] ?? '';
+    $city = $_POST['cidade'] ?? '';
+    $state = $_POST['estado'] ?? '';
 
-    $validar_limite = intval($_POST['validar_limite'] ?? 0);
-    $limite = ($validar_limite === 1) ? limparValorMoeda($_POST['limite_credito'] ?? '0') : 0;
+    $enforceLimit = intval($_POST['validar_limite'] ?? 0);
+    $creditLimit = ($enforceLimit === 1) ? parseCurrencyValue($_POST['limite_credito'] ?? '0') : 0;
 
     $stmt = $mysql->prepare("INSERT INTO clientes (tipo_pessoa, nome, nome_fantasia, cpf_cnpj, email, celular, cep, endereco, numero, bairro, cidade, estado, limite_credito, validar_limite, empresa_id)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-    $stmt->bind_param("ssssssssssssdii", $tipo, $nome, $fantasia, $cpf_cnpj, $email, $celular, $cep, $endereco, $numero, $bairro, $cidade, $estado, $limite, $validar_limite, $_SESSION['empresa_id']);
+    $stmt->bind_param("ssssssssssssdii", $type, $name, $tradeName, $taxId, $email, $mobile, $cep, $address, $number, $district, $city, $state, $creditLimit, $enforceLimit, $_SESSION['empresa_id']);
 
     if ($stmt->execute()) {
-        $novo_id = $mysql->insert_id;
-        $alert_script = "<script>window.onload = () => { confirmarCadastro(" . json_encode($novo_id) . ", " . json_encode($nome) . "); }</script>";
+        $newId = $mysql->insert_id;
+        audit_log($mysql, 'cliente_criado', 'clientes', $newId, "Cliente: $name");
+        $alertScript = "<script>window.onload = () => { confirmRegistration(" . json_encode($newId) . ", " . json_encode($name) . "); }</script>";
     }
 }
 
-$clientes_json = [];
-$stmt_clientes = $mysql->prepare("SELECT id, nome FROM clientes WHERE empresa_id = ? ORDER BY nome ASC");
-$stmt_clientes->bind_param("i", $_SESSION['empresa_id']);
-$stmt_clientes->execute();
-$res_clientes = $stmt_clientes->get_result();
-while($row = $res_clientes->fetch_assoc()){
-    $clientes_json[] = $row;
+$customersJson = [];
+$stmtCustomers = $mysql->prepare("SELECT id, nome FROM clientes WHERE empresa_id = ? ORDER BY nome ASC");
+$stmtCustomers->bind_param("i", $_SESSION['empresa_id']);
+$stmtCustomers->execute();
+$customers = $stmtCustomers->get_result();
+while($row = $customers->fetch_assoc()){
+    $customersJson[] = $row;
 }
 ?>
 <!DOCTYPE html>
@@ -87,7 +87,7 @@ while($row = $res_clientes->fetch_assoc()){
                         <div class="row">
                             <div class="col">
                                 <label>Tipo</label>
-                                <select name="tipo_pessoa" id="tipo_pessoa" onchange="toggleCampos(this.value)">
+                                <select name="tipo_pessoa" id="tipo_pessoa" onchange="toggleFields(this.value)">
                                     <option value="PF">Pessoa Física (PF)</option>
                                     <option value="PJ">Pessoa Jurídica (PJ)</option>
                                 </select>
@@ -118,7 +118,7 @@ while($row = $res_clientes->fetch_assoc()){
                         <div class="row">
                             <div class="col">
                                 <label>CEP</label>
-                                <input type="text" name="cep" id="cep" onblur="buscaCEP(this.value)">
+                                <input type="text" name="cep" id="cep" onblur="lookupPostalCode(this.value)">
                             </div>
                             <div class="col flex-2">
                                 <label>Rua</label>
@@ -141,7 +141,7 @@ while($row = $res_clientes->fetch_assoc()){
                         <div class="row">
                             <div class="col">
                                 <label>Limite Status</label>
-                                <select name="validar_limite" onchange="toggleLimite(this.value)">
+                                <select name="validar_limite" onchange="toggleCreditLimit(this.value)">
                                     <option value="1">Ativado</option>
                                     <option value="0">Desativado (Livre)</option>
                                 </select>
@@ -195,8 +195,8 @@ while($row = $res_clientes->fetch_assoc()){
     </div>
 </div>
 
-<script>const listaClientes = <?= json_encode($clientes_json) ?>;</script>
+<script>const customerList = <?= json_encode($customersJson) ?>;</script>
 <script src="assents/cliente.js"></script>
-<?= $alert_script ?>
+<?= $alertScript ?>
 </body>
 </html>

@@ -23,15 +23,15 @@ DELIMITER $$
 DROP PROCEDURE IF EXISTS _add_empresa_id_if_missing$$
 CREATE PROCEDURE _add_empresa_id_if_missing(IN p_table VARCHAR(64))
 BEGIN
-    DECLARE v_existe INT DEFAULT 0;
+    DECLARE v_exists INT DEFAULT 0;
 
-    SELECT COUNT(*) INTO v_existe
+    SELECT COUNT(*) INTO v_exists
     FROM information_schema.COLUMNS
     WHERE TABLE_SCHEMA = DATABASE()
       AND TABLE_NAME = p_table
       AND COLUMN_NAME = 'empresa_id';
 
-    IF v_existe = 0 THEN
+    IF v_exists = 0 THEN
         SET @sqlstmt = CONCAT(
             'ALTER TABLE `', p_table, '` ',
             'ADD COLUMN empresa_id INT NOT NULL DEFAULT 1, ',

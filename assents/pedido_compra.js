@@ -1,16 +1,16 @@
-let pedido = [];
+let order = [];
 
-function carregarProdutosFornecedor(id_fornecedor) {
+function loadSupplierProducts(selectedSupplierId) {
     const tbody = document.getElementById('lista_produtos_fornecedor');
     
-    if(!id_fornecedor) {
+    if(!selectedSupplierId) {
         tbody.innerHTML = '<tr><td colspan="5" class="empty-state">Aguardando seleção de fornecedor...</td></tr>';
         return;
     }
     
     tbody.innerHTML = '<tr><td colspan="5" class="empty-state">Carregando produtos...</td></tr>';
 
-    fetch(`api/get_produtos_fornecedor.php?id=${id_fornecedor}`)
+    fetch(`api/get_produtos_fornecedor.php?id=${selectedSupplierId}`)
     .then(r => r.json())
     .then(produtos => {
         tbody.innerHTML = '';
@@ -22,17 +22,17 @@ function carregarProdutosFornecedor(id_fornecedor) {
         produtos.forEach(p => {
             const tr = document.createElement('tr');
 
-            const tdNome = document.createElement('td');
+            const tdName = document.createElement('td');
             const strong = document.createElement('strong');
             strong.textContent = p.nome;
-            tdNome.appendChild(strong);
+            tdName.appendChild(strong);
 
-            const tdQtd = document.createElement('td');
-            tdQtd.className = 'center';
-            tdQtd.textContent = p.quantidade;
+            const tdQty = document.createElement('td');
+            tdQty.className = 'center';
+            tdQty.textContent = p.quantidade;
 
-            const tdPreco = document.createElement('td');
-            tdPreco.textContent = 'R$ ' + parseFloat(p.preco_custo).toLocaleString('pt-br', {minimumFractionDigits: 2});
+            const tdPrice = document.createElement('td');
+            tdPrice.textContent = 'R$ ' + parseFloat(p.preco_custo).toLocaleString('pt-br', {minimumFractionDigits: 2});
 
             const tdInput = document.createElement('td');
             tdInput.className = 'center';
@@ -48,10 +48,10 @@ function carregarProdutosFornecedor(id_fornecedor) {
             const btn = document.createElement('button');
             btn.className = 'btn-add';
             btn.textContent = 'ADICIONAR';
-            btn.onclick = () => addAoPedido(p.id, p.nome, p.preco_custo);
+            btn.onclick = () => addToOrder(p.id, p.nome, p.preco_custo);
             tdBtn.appendChild(btn);
 
-            tr.append(tdNome, tdQtd, tdPreco, tdInput, tdBtn);
+            tr.append(tdName, tdQty, tdPrice, tdInput, tdBtn);
             tbody.appendChild(tr);
         });
     })
@@ -60,24 +60,24 @@ function carregarProdutosFornecedor(id_fornecedor) {
     });
 }
 
-function addAoPedido(id, nome, preco) {
-    const qtd = parseInt(document.getElementById('qtd_'+id).value);
-    const index = pedido.findIndex(item => item.id === id);
+function addToOrder(id, name, price) {
+    const qty = parseInt(document.getElementById('qtd_'+id).value);
+    const index = order.findIndex(item => item.id === id);
     
     if (index !== -1) {
-        pedido[index].qtd += qtd;
+        order[index].qtd += qty;
     } else {
-        pedido.push({ id, nome, preco: parseFloat(preco), qtd });
+        order.push({ id, nome: name, preco: parseFloat(price), qtd: qty });
     }
-    renderizarCarrinho();
+    renderCart();
 }
 
-function renderizarCarrinho() {
+function renderCart() {
     const tbody = document.getElementById('itens_carrinho');
     let total = 0;
     tbody.innerHTML = '';
     
-    pedido.forEach((item, index) => {
+    order.forEach((item, index) => {
         const sub = item.preco * item.qtd;
         total += sub;
 
@@ -103,7 +103,7 @@ function renderizarCarrinho() {
         const btn = document.createElement('button');
         btn.className = 'btn-del';
         btn.textContent = '✕';
-        btn.onclick = () => { pedido.splice(index, 1); renderizarCarrinho(); };
+        btn.onclick = () => { order.splice(index, 1); renderCart(); };
         tdBtn.appendChild(btn);
 
         tr.append(tdItem, tdSub, tdBtn);
@@ -112,17 +112,17 @@ function renderizarCarrinho() {
     document.getElementById('total_pedido').innerText = `R$ ${total.toLocaleString('pt-br', {minimumFractionDigits: 2})}`;
 }
 
-function finalizarPedido() {
-    if(pedido.length === 0) return Swal.fire('Atenção', 'O carrinho está vazio!', 'warning');
+function finalizePurchaseOrder() {
+    if(order.length === 0) return Swal.fire('Atenção', 'O carrinho está vazio!', 'warning');
     
-    const idFornecedor = document.getElementById('select_fornecedor').value;
+    const supplierId = document.getElementById('select_fornecedor').value;
 
     fetch('api/salvar_pedido_compra.php', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': window.CSRF_TOKEN },
         body: JSON.stringify({
-            id_fornecedor: idFornecedor,
-            itens: pedido
+            id_fornecedor: supplierId,
+            itens: order
         })
     })
     .then(r => r.json())

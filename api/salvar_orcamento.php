@@ -1,6 +1,5 @@
 <?php
 require_once '../include/auth.php';
-require_once '../include/conexao.php';
 
 header('Content-Type: application/json');
 
@@ -11,88 +10,89 @@ if (!isset($_SESSION['nivel']) || !in_array($_SESSION['nivel'], ['gerente', 'ven
 
 csrf_verify_json();
 
-$dados = json_decode(file_get_contents('php://input'), true);
+$data = json_decode(file_get_contents('php://input'), true);
 
-if (!$dados || empty($dados['itens'])) {
+if (!$data || empty($data['itens'])) {
     echo json_encode(['success' => false, 'message' => 'Orçamento vazio ou dados inválidos']);
     exit;
 }
 
-$usuario_id = $_SESSION['id'];
-$id_cliente = !empty($dados['id_cliente']) ? intval($dados['id_cliente']) : null;
-if ($id_cliente !== null) {
-    $chk = $mysql->prepare("SELECT id FROM clientes WHERE id = ? AND empresa_id = ?");
-    $chk->bind_param("ii", $id_cliente, $_SESSION['empresa_id']);
-    $chk->execute();
-    if (!$chk->get_result()->fetch_assoc()) {
+$userId = $_SESSION['id'];
+$customerId = !empty($data['id_cliente']) ? intval($data['id_cliente']) : null;
+if ($customerId !== null) {
+    $stmtCheck = $mysql->prepare("SELECT id FROM clientes WHERE id = ? AND empresa_id = ?");
+    $stmtCheck->bind_param("ii", $customerId, $_SESSION['empresa_id']);
+    $stmtCheck->execute();
+    if (!$stmtCheck->get_result()->fetch_assoc()) {
         echo json_encode(['success' => false, 'message' => 'Cliente inválido.']);
         exit;
     }
 }
-$validade = $dados['validade'] ?? date('Y-m-d', strtotime('+7 days'));
-$condicoes = $dados['condicoes'] ?? '';
-$observacoes = $dados['observacoes'] ?? '';
+$validUntil = $data['validade'] ?? date('Y-m-d', strtotime('+7 days'));
+$terms = $data['condicoes'] ?? '';
+$remarks = $data['observacoes'] ?? '';
 
 $mysql->begin_transaction();
 
 try {
-    // Preço de cada item vem sempre do banco, nunca do que o navegador enviou
-    $itens_calculados = [];
-    $total_bruto = 0;
+    // Item prices always come from the database, never from the browser.
+    $pricedItems = [];
+    $grossTotal = 0;
 
-    foreach ($dados['itens'] as $item) {
-        $id_p = intval($item['id'] ?? 0);
-        $qtd  = intval($item['qtd'] ?? 0);
+    foreach ($data['itens'] as $item) {
+        $productId = intval($item['id'] ?? 0);
+        $qty  = intval($item['qtd'] ?? 0);
 
-        if ($id_p <= 0 || $qtd <= 0) {
+        if ($productId <= 0 || $qty <= 0) {
             throw new Exception("Item inválido no orçamento.");
         }
 
-        $stmt_p = $mysql->prepare("SELECT CASE WHEN preco_venda > 0 THEN preco_venda WHEN preco > 0 THEN preco ELSE 0 END as preco
+        $stmtProduct = $mysql->prepare("SELECT CASE WHEN preco_venda > 0 THEN preco_venda WHEN preco > 0 THEN preco ELSE 0 END as preco
                                     FROM estoque WHERE id = ? AND status = 'ATIVO' AND empresa_id = ?");
-        $stmt_p->bind_param("ii", $id_p, $_SESSION['empresa_id']);
-        $stmt_p->execute();
-        $produto = $stmt_p->get_result()->fetch_assoc();
+        $stmtProduct->bind_param("ii", $productId, $_SESSION['empresa_id']);
+        $stmtProduct->execute();
+        $product = $stmtProduct->get_result()->fetch_assoc();
 
-        if (!$produto) {
-            throw new Exception("Produto #$id_p não encontrado ou inativo.");
+        if (!$product) {
+            throw new Exception("Produto #$productId não encontrado ou inativo.");
         }
 
-        $preco_real = (float)$produto['preco'];
-        $subtotal = $qtd * $preco_real;
-        $total_bruto += $subtotal;
+        $actualPrice = (float)$product['preco'];
+        $subtotal = $qty * $actualPrice;
+        $grossTotal += $subtotal;
 
-        $itens_calculados[] = ['id' => $id_p, 'qtd' => $qtd, 'preco' => $preco_real, 'subtotal' => $subtotal];
+        $pricedItems[] = ['id' => $productId, 'qtd' => $qty, 'preco' => $actualPrice, 'subtotal' => $subtotal];
     }
 
-    $desconto_percent = isset($dados['desconto']) ? max(0, min(100, floatval($dados['desconto']))) : 0;
-    $total_final = $total_bruto - ($total_bruto * ($desconto_percent / 100));
+    $discountPercent = isset($data['desconto']) ? max(0, min(100, floatval($data['desconto']))) : 0;
+    $finalTotal = $grossTotal - ($grossTotal * ($discountPercent / 100));
 
-    $stmt_orc = $mysql->prepare("INSERT INTO orcamentos (id_cliente, usuario_id, status, validade, valor_total, condicoes_comerciais, observacoes, data_emissao, empresa_id)
+    $stmtQuote = $mysql->prepare("INSERT INTO orcamentos (id_cliente, usuario_id, status, validade, valor_total, condicoes_comerciais, observacoes, data_emissao, empresa_id)
                                   VALUES (?, ?, 'Pendente', ?, ?, ?, ?, NOW(), ?)");
-    $stmt_orc->bind_param("iisdssi", $id_cliente, $usuario_id, $validade, $total_final, $condicoes, $observacoes, $_SESSION['empresa_id']);
+    $stmtQuote->bind_param("iisdssi", $customerId, $userId, $validUntil, $finalTotal, $terms, $remarks, $_SESSION['empresa_id']);
 
-    if (!$stmt_orc->execute()) {
+    if (!$stmtQuote->execute()) {
         throw new Exception("Erro ao registrar orçamento.");
     }
 
-    $id_orcamento = $mysql->insert_id;
+    $quoteId = $mysql->insert_id;
 
-    $stmt_item = $mysql->prepare("INSERT INTO orcamento_itens (id_orcamento, id_produto, quantidade, preco_unitario, valor_total_item, empresa_id)
+    $stmtItem = $mysql->prepare("INSERT INTO orcamento_itens (id_orcamento, id_produto, quantidade, preco_unitario, valor_total_item, empresa_id)
                                    VALUES (?, ?, ?, ?, ?, ?)");
 
-    foreach ($itens_calculados as $item) {
-        $stmt_item->bind_param("iiiddi", $id_orcamento, $item['id'], $item['qtd'], $item['preco'], $item['subtotal'], $_SESSION['empresa_id']);
-        if (!$stmt_item->execute()) {
+    foreach ($pricedItems as $item) {
+        $stmtItem->bind_param("iiiddi", $quoteId, $item['id'], $item['qtd'], $item['preco'], $item['subtotal'], $_SESSION['empresa_id']);
+        if (!$stmtItem->execute()) {
             throw new Exception("Erro ao registrar item do orçamento.");
         }
     }
 
     $mysql->commit();
-    echo json_encode(['success' => true, 'id' => $id_orcamento]);
+    audit_log($mysql, 'orcamento_criado', 'orcamentos', $quoteId, "Total: R$ " . number_format($finalTotal, 2, ',', '.'));
+    echo json_encode(['success' => true, 'id' => $quoteId]);
 
 } catch (Exception $e) {
     $mysql->rollback();
-    error_log("salvar_orcamento.php: " . $e->getMessage());
+    error_log("[quote] Save rolled back: " . $e->getMessage());
     echo json_encode(['success' => false, 'message' => $e->getMessage()]);
 }

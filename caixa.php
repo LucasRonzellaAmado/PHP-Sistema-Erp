@@ -1,70 +1,69 @@
 <?php
 require_once 'include/auth.php';
-require_once 'include/conexao.php';
 
 if (!isset($_SESSION['nivel']) || !in_array($_SESSION['nivel'], ['gerente', 'caixa', 'admin'])) {
     header("Location: home.php?erro=sem_permissao");
     exit;
 }
 
-$usuario_id = $_SESSION['id'];
+$userId = $_SESSION['id'];
 
-function limparValor($valor) {
-    $valor = str_replace('.', '', $valor);
-    $valor = str_replace(',', '.', $valor);
-    return floatval($valor);
+function parseCurrency($amount) {
+    $amount = str_replace('.', '', $amount);
+    $amount = str_replace(',', '.', $amount);
+    return floatval($amount);
 }
 
-$sql_caixa = "SELECT c.*, u.nome as nome_abertura 
+$sqlRegister = "SELECT c.*, u.nome as nome_abertura 
               FROM controle_caixas c 
               LEFT JOIN usuarios u ON c.usuario_id = u.id 
               WHERE c.status = 'Aberto' AND c.empresa_id = " . (int)$_SESSION['empresa_id'] . " 
               LIMIT 1";
 
-$res_caixa = $mysql->query($sql_caixa);
-$caixa_aberto = $res_caixa->fetch_assoc();
+$registerResult = $mysql->query($sqlRegister);
+$openRegister = $registerResult->fetch_assoc();
 
 if (isset($_POST['abrir_caixa'])) {
     csrf_verify_form();
 
-    $valor_inicial = limparValor($_POST['valor_inicial']);
-    $data_abertura = date('Y-m-d H:i:s');
+    $openingAmount = parseCurrency($_POST['valor_inicial']);
+    $openedAt = date('Y-m-d H:i:s');
 
     $stmt = $mysql->prepare("INSERT INTO controle_caixas (usuario_id, valor_inicial, status, data_abertura, empresa_id) VALUES (?, ?, 'Aberto', ?, ?)");
-    $stmt->bind_param("idsi", $usuario_id, $valor_inicial, $data_abertura, $_SESSION['empresa_id']);
+    $stmt->bind_param("idsi", $userId, $openingAmount, $openedAt, $_SESSION['empresa_id']);
     $stmt->execute();
-    registrar_log($mysql, 'abrir_caixa', 'controle_caixas', $mysql->insert_id, "Valor inicial: R$ " . number_format($valor_inicial, 2, ',', '.'));
+    audit_log($mysql, 'abrir_caixa', 'controle_caixas', $mysql->insert_id, "Valor inicial: R$ " . number_format($openingAmount, 2, ',', '.'));
 
     header("Location: caixa.php");
     exit;
 }
 
-if (isset($_POST['movimentar']) && $caixa_aberto) {
+if (isset($_POST['movimentar']) && $openRegister) {
     csrf_verify_form();
 
-    $caixa_id = $caixa_aberto['id'];
-    $tipo = in_array($_POST['tipo_mov'] ?? '', ['ENTRADA', 'SAÍDA'], true) ? $_POST['tipo_mov'] : 'SAÍDA';
-    $origem = $tipo === 'ENTRADA' ? 'Suprimento' : 'Sangria';
-    $valor = limparValor($_POST['valor_mov']);
-    $obs = $_POST['obs_mov'] ?? '';
+    $registerId = $openRegister['id'];
+    $type = in_array($_POST['tipo_mov'] ?? '', ['ENTRADA', 'SAÍDA'], true) ? $_POST['tipo_mov'] : 'SAÍDA';
+    $origin = $type === 'ENTRADA' ? 'Suprimento' : 'Sangria';
+    $amount = parseCurrency($_POST['valor_mov']);
+    $note = $_POST['obs_mov'] ?? '';
 
-    $stmt_mov = $mysql->prepare("INSERT INTO movimentacoes_caixa (caixa_id, tipo, origem, valor, observacao, forma_pagamento, empresa_id)
+    $stmtMovement = $mysql->prepare("INSERT INTO movimentacoes_caixa (caixa_id, tipo, origem, valor, observacao, forma_pagamento, empresa_id)
                 VALUES (?, ?, ?, ?, ?, 'Dinheiro', ?)");
-    $stmt_mov->bind_param("issdsi", $caixa_id, $tipo, $origem, $valor, $obs, $_SESSION['empresa_id']);
+    $stmtMovement->bind_param("issdsi", $registerId, $type, $origin, $amount, $note, $_SESSION['empresa_id']);
 
-    if ($stmt_mov->execute()) {
-        registrar_log($mysql, 'movimentacao_caixa_manual', 'movimentacoes_caixa', $mysql->insert_id, "$tipo: R$ " . number_format($valor, 2, ',', '.') . " - $obs");
+    if ($stmtMovement->execute()) {
+        audit_log($mysql, 'movimentacao_caixa_manual', 'movimentacoes_caixa', $mysql->insert_id, "$type: R$ " . number_format($amount, 2, ',', '.') . " - $note");
         header("Location: caixa.php");
         exit;
     }
 }
 
-$saldo_atual = 0;
-if ($caixa_aberto) {
-    $cid = $caixa_aberto['id'];
-    $res_soma = $mysql->query("SELECT SUM(CASE WHEN tipo = 'ENTRADA' THEN valor ELSE -valor END) as saldo FROM movimentacoes_caixa WHERE caixa_id = $cid AND empresa_id = " . (int)$_SESSION['empresa_id']);
-    $soma = $res_soma->fetch_assoc();
-    $saldo_atual = (float)$caixa_aberto['valor_inicial'] + (float)($soma['saldo'] ?? 0);
+$currentBalance = 0;
+if ($openRegister) {
+    $registerId = $openRegister['id'];
+    $sumResult = $mysql->query("SELECT SUM(CASE WHEN tipo = 'ENTRADA' THEN valor ELSE -valor END) as saldo FROM movimentacoes_caixa WHERE caixa_id = $registerId AND empresa_id = " . (int)$_SESSION['empresa_id']);
+    $sum = $sumResult->fetch_assoc();
+    $currentBalance = (float)$openRegister['valor_inicial'] + (float)($sum['saldo'] ?? 0);
 }
 ?>
 <!DOCTYPE html>
@@ -81,14 +80,14 @@ if ($caixa_aberto) {
     <div class="conteudo" style="flex:1; padding: 25px;">
         <div class="header-caixa">
             <h2 style="margin:0;"><i class="bi bi-cash-stack"></i> Gestão de Caixa PDV</h2>
-            <?php if ($caixa_aberto): ?>
+            <?php if ($openRegister): ?>
                 <div class="badge-operador">
-                    <i class="bi bi-person"></i> Aberto por: <?= htmlspecialchars($caixa_aberto['nome_abertura']) ?>
+                    <i class="bi bi-person"></i> Aberto por: <?= htmlspecialchars($openRegister['nome_abertura']) ?>
                 </div>
             <?php endif; ?>
         </div>
 
-        <?php if (!$caixa_aberto): ?>
+        <?php if (!$openRegister): ?>
         <div class="card-erp">
             <h3 style="color:#2563eb; margin-bottom:15px;">Abertura de Caixa Obrigatória</h3>
             <form method="post">
@@ -114,13 +113,13 @@ if ($caixa_aberto) {
             <div class="col">
                 <div class="card-erp card-saldo">
                     <label class="label-white">Saldo em Dinheiro (Em mãos)</label>
-                    <span class="saldo-valor">R$ <?= number_format($saldo_atual, 2, ',', '.') ?></span>
+                    <span class="saldo-valor">R$ <?= number_format($currentBalance, 2, ',', '.') ?></span>
                 </div>
             </div>
             <div class="col">
                 <div class="card-erp">
-                    <label>CAIXA Nº: <?= $caixa_aberto['id'] ?> | <span class="status-aberto">● ABERTO</span></label>
-                    <p class="data-info">Iniciado em: <?= $caixa_aberto['data_abertura'] ? date('d/m/Y H:i', strtotime($caixa_aberto['data_abertura'])) : '---' ?></p>
+                    <label>CAIXA Nº: <?= $openRegister['id'] ?> | <span class="status-aberto">● ABERTO</span></label>
+                    <p class="data-info">Iniciado em: <?= $openRegister['data_abertura'] ? date('d/m/Y H:i', strtotime($openRegister['data_abertura'])) : '---' ?></p>
                     <button class="btn-warning" onclick="location.href='fechar_caixa.php'" style="width: 100%;">IR PARA FECHAMENTO</button>
                 </div>
             </div>
@@ -166,13 +165,13 @@ if ($caixa_aberto) {
                 </thead>
                 <tbody>
                     <?php
-                    $res_logs = $mysql->query("SELECT * FROM movimentacoes_caixa WHERE caixa_id = {$caixa_aberto['id']} AND empresa_id = " . (int)$_SESSION['empresa_id'] . " ORDER BY id DESC LIMIT 5");
-                    while($m = $res_logs->fetch_assoc()):
-                        $cor = ($m['tipo'] == 'ENTRADA') ? '#10b981' : '#ef4444';
+                    $recentMovements = $mysql->query("SELECT * FROM movimentacoes_caixa WHERE caixa_id = {$openRegister['id']} AND empresa_id = " . (int)$_SESSION['empresa_id'] . " ORDER BY id DESC LIMIT 5");
+                    while($m = $recentMovements->fetch_assoc()):
+                        $color = ($m['tipo'] == 'ENTRADA') ? '#10b981' : '#ef4444';
                     ?>
                     <tr>
                         <td><?= $m['data_hora'] ? date('H:i', strtotime($m['data_hora'])) : '---' ?></td>
-                        <td style="color: <?= $cor ?>; font-weight: bold;"><?= $m['tipo'] ?></td>
+                        <td style="color: <?= $color ?>; font-weight: bold;"><?= $m['tipo'] ?></td>
                         <td style="font-weight: bold;">R$ <?= number_format($m['valor'], 2, ',', '.') ?></td>
                         <td><small><?= htmlspecialchars($m['observacao'] ?? '') ?></small></td>
                     </tr>

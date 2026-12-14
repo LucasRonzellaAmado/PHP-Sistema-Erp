@@ -1,5 +1,5 @@
--- Módulo financeiro: contas a pagar (fornecedores) e contas a receber (clientes/vendas a prazo)
--- Rode depois de 001_cadastros_mestres.sql
+-- 002: Accounts payable (suppliers) and accounts receivable (customers / credit sales).
+-- Requires 001.
 
 CREATE TABLE IF NOT EXISTS contas_pagar (
     id INT AUTO_INCREMENT PRIMARY KEY,

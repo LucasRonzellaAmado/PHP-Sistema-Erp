@@ -1,26 +1,26 @@
 <?php
 require_once 'include/auth.php';
-require_once 'include/conexao.php';
 
 if (!isset($_SESSION['nivel']) || !in_array($_SESSION['nivel'], ['gerente', 'estoque', 'admin'])) {
     header("Location: home.php?erro=sem_permissao");
     exit;
 }
 
-$erro = '';
+$error = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['nova_marca'])) {
     csrf_verify_form();
 
-    $nome = trim($_POST['nome'] ?? '');
-    if ($nome === '') {
-        $erro = 'Informe o nome da marca.';
+    $name = trim($_POST['nome'] ?? '');
+    if ($name === '') {
+        $error = 'Informe o nome da marca.';
     } else {
         $stmt = $mysql->prepare("INSERT INTO marcas (nome, status, empresa_id) VALUES (?, 1, ?)");
-        $stmt->bind_param("si", $nome, $_SESSION['empresa_id']);
+        $stmt->bind_param("si", $name, $_SESSION['empresa_id']);
         if (!$stmt->execute()) {
-            $erro = ($mysql->errno === 1062) ? 'Já existe uma marca com esse nome.' : 'Erro ao salvar marca.';
+            $error = ($mysql->errno === 1062) ? 'Já existe uma marca com esse nome.' : 'Erro ao salvar marca.';
         } else {
+            audit_log($mysql, 'marca_criada', 'marcas', $mysql->insert_id, "Nome: $name");
             header("Location: marcas.php?sucesso=1");
             exit;
         }
@@ -31,22 +31,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['editar_id'])) {
     csrf_verify_form();
 
     $id = intval($_POST['editar_id']);
-    $nome = trim($_POST['nome_edit'] ?? '');
+    $name = trim($_POST['nome_edit'] ?? '');
     $status = ($_POST['status_edit'] ?? '1') === '1' ? 1 : 0;
 
-    if ($nome !== '') {
+    if ($name !== '') {
         $stmt = $mysql->prepare("UPDATE marcas SET nome = ?, status = ? WHERE id = ? AND empresa_id = ?");
-        $stmt->bind_param("siii", $nome, $status, $id, $_SESSION['empresa_id']);
-        $stmt->execute();
+        $stmt->bind_param("siii", $name, $status, $id, $_SESSION['empresa_id']);
+        if ($stmt->execute()) {
+            audit_log($mysql, 'marca_editada', 'marcas', $id, "Nome: $name, status: $status");
+        }
     }
     header("Location: marcas.php?sucesso=1");
     exit;
 }
 
-$stmt_lista = $mysql->prepare("SELECT id, nome, status FROM marcas WHERE empresa_id = ? ORDER BY nome ASC");
-$stmt_lista->bind_param("i", $_SESSION['empresa_id']);
-$stmt_lista->execute();
-$res = $stmt_lista->get_result();
+$stmtList = $mysql->prepare("SELECT id, nome, status FROM marcas WHERE empresa_id = ? ORDER BY nome ASC");
+$stmtList->bind_param("i", $_SESSION['empresa_id']);
+$stmtList->execute();
+$result = $stmtList->get_result();
 ?>
 <!DOCTYPE html>
 <html lang="pt-br">
@@ -75,7 +77,7 @@ $res = $stmt_lista->get_result();
 
         <div class="card-erp" style="max-width:500px;">
             <h3 style="margin-bottom:15px;">Nova Marca</h3>
-            <?php if ($erro): ?><p style="color:#dc2626;"><?= htmlspecialchars($erro) ?></p><?php endif; ?>
+            <?php if ($error): ?><p style="color:#dc2626;"><?= htmlspecialchars($error) ?></p><?php endif; ?>
             <form method="post" style="display:flex; gap:10px;">
                 <?php csrf_field(); ?>
                 <input type="text" name="nome" class="input-erp" placeholder="Nome da marca" required style="flex:1;">
@@ -88,13 +90,13 @@ $res = $stmt_lista->get_result();
                 <table class="table-erp">
                     <thead><tr><th>Nome</th><th>Status</th><th>Ações</th></tr></thead>
                     <tbody>
-                        <?php if ($res->num_rows > 0): ?>
-                            <?php while ($row = $res->fetch_assoc()): ?>
+                        <?php if ($result->num_rows > 0): ?>
+                            <?php while ($row = $result->fetch_assoc()): ?>
                             <tr>
                                 <td><?= htmlspecialchars($row['nome']) ?></td>
                                 <td><span class="status-dot <?= $row['status'] ? 'status-active' : 'status-inactive' ?>"><?= $row['status'] ? 'ATIVO' : 'INATIVO' ?></span></td>
                                 <td class="actions-cell">
-                                    <button class="btn-edit" title="Editar" onclick='abrirEdicao(<?= json_encode(["id"=>$row["id"],"nome"=>$row["nome"],"status"=>$row["status"]]) ?>)'><i class="bi bi-pencil"></i></button>
+                                    <button class="btn-edit" title="Editar" onclick='openEditModal(<?= json_encode(["id"=>$row["id"],"nome"=>$row["nome"],"status"=>$row["status"]]) ?>)'><i class="bi bi-pencil"></i></button>
                                 </td>
                             </tr>
                             <?php endwhile; ?>
@@ -123,7 +125,7 @@ $res = $stmt_lista->get_result();
                 </select>
             </div>
             <div style="display:flex; gap:10px;">
-                <button type="button" onclick="fecharEdicao()" class="btn-voltar" style="flex:1;">Cancelar</button>
+                <button type="button" onclick="closeEditModal()" class="btn-voltar" style="flex:1;">Cancelar</button>
                 <button type="submit" class="btn-save" style="flex:1;">Salvar</button>
             </div>
         </form>
@@ -131,13 +133,13 @@ $res = $stmt_lista->get_result();
 </div>
 
 <script>
-function abrirEdicao(item) {
+function openEditModal(item) {
     document.getElementById('edit_id').value = item.id;
     document.getElementById('edit_nome').value = item.nome;
     document.getElementById('edit_status').value = item.status ? '1' : '0';
     document.getElementById('modalEdicao').style.display = 'flex';
 }
-function fecharEdicao() {
+function closeEditModal() {
     document.getElementById('modalEdicao').style.display = 'none';
 }
 </script>

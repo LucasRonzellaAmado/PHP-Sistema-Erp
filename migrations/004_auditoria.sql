@@ -1,5 +1,5 @@
--- Log de auditoria: registra quem fez o quê no sistema (login, vendas, alterações de cadastro,
--- movimentações financeiras). Rode depois das migrações 001-003.
+-- 004: Audit log (who did what: logins, sales, master data changes, financial operations).
+-- Requires 001-003.
 
 CREATE TABLE IF NOT EXISTS log_auditoria (
     id INT AUTO_INCREMENT PRIMARY KEY,

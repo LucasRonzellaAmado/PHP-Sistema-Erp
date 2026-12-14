@@ -1,14 +1,13 @@
 <?php
 require_once 'include/auth.php';
-require_once 'include/conexao.php';
 
 if (!in_array($_SESSION['nivel'], ['gerente', 'admin', 'caixa', 'vendedor'])) {
     header("Location: home.php?erro=sem_permissao");
     exit;
 }
 
-$status_filtro = $_GET['status'] ?? 'Pendentes';
-$where = ($status_filtro === 'Finalizadas') ? "v.status_entrega = 'Entregue'" : "v.status_entrega IN ('Pendente', 'Em Rota')";
+$statusFilter = $_GET['status'] ?? 'Pendentes';
+$where = ($statusFilter === 'Finalizadas') ? "v.status_entrega = 'Entregue'" : "v.status_entrega IN ('Pendente', 'Em Rota')";
 
 $sql = "SELECT v.id, v.data_venda, v.status_entrega, v.valor_total, 
                e.logradouro, e.numero, e.bairro, e.valor_frete, e.entregador,
@@ -19,7 +18,7 @@ $sql = "SELECT v.id, v.data_venda, v.status_entrega, v.valor_total,
         WHERE v.empresa_id = " . (int)$_SESSION['empresa_id'] . " AND $where
         ORDER BY v.data_venda DESC";
 
-$res = $mysql->query($sql);
+$result = $mysql->query($sql);
 ?>
 <!DOCTYPE html>
 <html lang="pt-br">
@@ -133,48 +132,48 @@ $res = $mysql->query($sql);
             </div>
             
             <div class="nav-tabs">
-                <a href="?status=Pendentes" class="tab-btn <?= $status_filtro == 'Pendentes' ? 'active' : '' ?>">Pendentes</a>
-                <a href="?status=Finalizadas" class="tab-btn <?= $status_filtro == 'Finalizadas' ? 'active' : '' ?>">Histórico</a>
+                <a href="?status=Pendentes" class="tab-btn <?= $statusFilter == 'Pendentes' ? 'active' : '' ?>">Pendentes</a>
+                <a href="?status=Finalizadas" class="tab-btn <?= $statusFilter == 'Finalizadas' ? 'active' : '' ?>">Histórico</a>
             </div>
         </header>
 
         <div class="delivery-grid">
-            <?php if ($res->num_rows > 0): ?>
-                <?php while($ent = $res->fetch_assoc()): ?>
+            <?php if ($result->num_rows > 0): ?>
+                <?php while($delivery = $result->fetch_assoc()): ?>
                     <div class="delivery-card">
                         <div class="card-header">
-                            <span style="font-weight: 800;">PEDIDO #<?= (int)$ent['id'] ?></span>
-                            <span class="status-pill status-<?= htmlspecialchars(str_replace(' ', '-', $ent['status_entrega'] ?? '')) ?>">
-                                <?= htmlspecialchars($ent['status_entrega'] ?? '') ?>
+                            <span style="font-weight: 800;">PEDIDO #<?= (int)$delivery['id'] ?></span>
+                            <span class="status-pill status-<?= htmlspecialchars(str_replace(' ', '-', $delivery['status_entrega'] ?? '')) ?>">
+                                <?= htmlspecialchars($delivery['status_entrega'] ?? '') ?>
                             </span>
                         </div>
                         <div class="card-body">
                             <span class="info-label">Cliente</span>
-                            <div class="info-value"><?= htmlspecialchars($ent['cliente_nome'] ?? '') ?> (<?= htmlspecialchars($ent['telefone'] ?? '') ?>)</div>
+                            <div class="info-value"><?= htmlspecialchars($delivery['cliente_nome'] ?? '') ?> (<?= htmlspecialchars($delivery['telefone'] ?? '') ?>)</div>
 
                             <span class="info-label">Endereço</span>
-                            <div class="info-value"><?= htmlspecialchars($ent['logradouro'] ?? '') ?>, <?= htmlspecialchars($ent['numero'] ?? '') ?> - <?= htmlspecialchars($ent['bairro'] ?? '') ?></div>
+                            <div class="info-value"><?= htmlspecialchars($delivery['logradouro'] ?? '') ?>, <?= htmlspecialchars($delivery['numero'] ?? '') ?> - <?= htmlspecialchars($delivery['bairro'] ?? '') ?></div>
 
-                            <?php if(!empty($ent['entregador'])): ?>
+                            <?php if(!empty($delivery['entregador'])): ?>
                                 <span class="info-label">Entregador Responsável</span>
-                                <div class="info-value" style="color: var(--primary);"><i class="bi bi-person"></i> <?= htmlspecialchars($ent['entregador']) ?></div>
+                                <div class="info-value" style="color: var(--primary);"><i class="bi bi-person"></i> <?= htmlspecialchars($delivery['entregador']) ?></div>
                             <?php endif; ?>
 
                             <div style="display: flex; justify-content: space-between; background: #f8fafc; padding: 10px; border-radius: 8px; margin-top: 10px;">
-                                <div><span class="info-label">Frete</span> <b>R$ <?= number_format($ent['valor_frete'] ?? 0, 2, ',', '.') ?></b></div>
-                                <div style="text-align: right;"><span class="info-label">Total</span> <b>R$ <?= number_format($ent['valor_total'], 2, ',', '.') ?></b></div>
+                                <div><span class="info-label">Frete</span> <b>R$ <?= number_format($delivery['valor_frete'] ?? 0, 2, ',', '.') ?></b></div>
+                                <div style="text-align: right;"><span class="info-label">Total</span> <b>R$ <?= number_format($delivery['valor_total'], 2, ',', '.') ?></b></div>
                             </div>
                         </div>
                         <div class="card-footer">
-                            <?php if ($ent['status_entrega'] == 'Pendente'): ?>
-                                <button class="btn-action btn-blue" onclick="despacharPedido(<?= $ent['id'] ?>)">DESPACHAR</button>
+                            <?php if ($delivery['status_entrega'] == 'Pendente'): ?>
+                                <button class="btn-action btn-blue" onclick="dispatchOrder(<?= $delivery['id'] ?>)">DESPACHAR</button>
                             <?php endif; ?>
                             
-                            <?php if ($ent['status_entrega'] == 'Em Rota'): ?>
-                                <button class="btn-action btn-green" onclick="concluirEntrega(<?= $ent['id'] ?>)">CONCLUIR ENTREGA</button>
+                            <?php if ($delivery['status_entrega'] == 'Em Rota'): ?>
+                                <button class="btn-action btn-green" onclick="completeDelivery(<?= $delivery['id'] ?>)">CONCLUIR ENTREGA</button>
                             <?php endif; ?>
 
-                            <button class="btn-action btn-print" onclick="window.open('imprimir_cupom.php?id=<?= $ent['id'] ?>')"><i class="bi bi-printer"></i></button>
+                            <button class="btn-action btn-print" onclick="window.open('imprimir_cupom.php?id=<?= $delivery['id'] ?>')"><i class="bi bi-printer"></i></button>
                         </div>
                     </div>
                 <?php endwhile; ?>
@@ -188,10 +187,10 @@ $res = $mysql->query($sql);
     </div>
 
     <script>
-        // Função para Despachar (Pedir nome do entregador)
-        function despacharPedido(idVenda) {
+        // Dispatch: asks for the courier name.
+        function dispatchOrder(saleId) {
             Swal.fire({
-                title: 'Despachar Pedido #' + idVenda,
+                title: 'Despachar Pedido #' + saleId,
                 text: 'Informe o nome do entregador:',
                 input: 'text',
                 inputPlaceholder: 'Nome do motoboy...',
@@ -201,19 +200,19 @@ $res = $mysql->query($sql);
                 confirmButtonColor: '#3b82f6',
                 inputValidator: (value) => {
                     if (!value) {
-                        return 'Você precisa digitar o nome do entregador!'
+                        return 'Você precisa digitar o nome do courier!'
                     }
                 }
             }).then((result) => {
                 if (result.isConfirmed) {
-                    const entregador = result.value;
+                    const courier = result.value;
                     
                     fetch('action/atualizar_status_entrega.php', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': window.CSRF_TOKEN },
                         body: JSON.stringify({
-                            id_venda: idVenda,
-                            entregador: entregador,
+                            id_venda: saleId,
+                            entregador: courier,
                             status: 'Em Rota'
                         })
                     })
@@ -223,7 +222,7 @@ $res = $mysql->query($sql);
                             Swal.fire({
                                 icon: 'success',
                                 title: 'Sucesso!',
-                                text: 'Pedido despachado com ' + entregador,
+                                text: 'Pedido despachado com ' + courier,
                                 timer: 1500,
                                 showConfirmButton: false
                             }).then(() => location.reload());
@@ -236,11 +235,11 @@ $res = $mysql->query($sql);
             });
         }
 
-        // Função para Concluir (Sem pedir nome, apenas muda status)
-        function concluirEntrega(idVenda) {
+        // Complete: only updates the status.
+        function completeDelivery(saleId) {
             Swal.fire({
                 title: 'Concluir Entrega?',
-                text: "O pedido #" + idVenda + " foi entregue ao cliente?",
+                text: "O pedido #" + saleId + " foi entregue ao cliente?",
                 icon: 'question',
                 showCancelButton: true,
                 confirmButtonColor: '#10b981',
@@ -252,7 +251,7 @@ $res = $mysql->query($sql);
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': window.CSRF_TOKEN },
                         body: JSON.stringify({
-                            id_venda: idVenda,
+                            id_venda: saleId,
                             status: 'Entregue'
                         })
                     })

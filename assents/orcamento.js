@@ -1,56 +1,56 @@
-let itensOrcamento = [];
+let quoteItems = [];
 
-function adicionarItemOrcamento() {
+function addQuoteItem() {
     const select = document.getElementById('select_produto');
-    const qtd = parseInt(document.getElementById('qtd_item').value);
+    const qty = parseInt(document.getElementById('qtd_item').value);
     
     if (!select.value) return Swal.fire('Atenção', 'Selecione um produto', 'warning');
 
     const option = select.options[select.selectedIndex];
     const id = select.value;
-    const nome = option.dataset.nome;
-    const preco = parseFloat(option.dataset.preco);
+    const name = option.dataset.nome;
+    const price = parseFloat(option.dataset.preco);
 
-    const index = itensOrcamento.findIndex(i => i.id === id);
+    const index = quoteItems.findIndex(i => i.id === id);
     if (index > -1) {
-        itensOrcamento[index].qtd += qtd;
+        quoteItems[index].qtd += qty;
     } else {
-        itensOrcamento.push({ id, nome, preco, qtd });
+        quoteItems.push({ id, nome: name, preco: price, qtd: qty });
     }
 
-    renderizarTabelaOrcamento();
+    renderQuoteTable();
     select.value = '';
     document.getElementById('qtd_item').value = 1;
 }
 
-function removerItem(index) {
-    itensOrcamento.splice(index, 1);
-    renderizarTabelaOrcamento();
+function removeItem(index) {
+    quoteItems.splice(index, 1);
+    renderQuoteTable();
 }
 
-function renderizarTabelaOrcamento() {
+function renderQuoteTable() {
     const tbody = document.querySelector('#tabela_itens_orcamento tbody');
-    const descInput = document.getElementById('desconto_orcamento').value;
-    const descontoPercent = parseFloat(descInput.replace(',', '.')) || 0;
+    const discountInput = document.getElementById('desconto_orcamento').value;
+    const discountPercent = parseFloat(discountInput.replace(',', '.')) || 0;
     
     tbody.innerHTML = '';
-    let totalBruto = 0;
+    let grossTotal = 0;
 
-    itensOrcamento.forEach((item, index) => {
+    quoteItems.forEach((item, index) => {
         const subtotal = item.preco * item.qtd;
-        totalBruto += subtotal;
+        grossTotal += subtotal;
 
         const tr = document.createElement('tr');
 
-        const tdNome = document.createElement('td');
-        tdNome.textContent = item.nome;
+        const tdName = document.createElement('td');
+        tdName.textContent = item.nome;
 
-        const tdQtd = document.createElement('td');
-        tdQtd.className = 'center';
-        tdQtd.textContent = item.qtd;
+        const tdQty = document.createElement('td');
+        tdQty.className = 'center';
+        tdQty.textContent = item.qtd;
 
-        const tdPreco = document.createElement('td');
-        tdPreco.textContent = 'R$ ' + item.preco.toLocaleString('pt-br', {minimumFractionDigits: 2});
+        const tdPrice = document.createElement('td');
+        tdPrice.textContent = 'R$ ' + item.preco.toLocaleString('pt-br', {minimumFractionDigits: 2});
 
         const tdSub = document.createElement('td');
         tdSub.textContent = 'R$ ' + subtotal.toLocaleString('pt-br', {minimumFractionDigits: 2});
@@ -60,36 +60,36 @@ function renderizarTabelaOrcamento() {
         const btn = document.createElement('button');
         btn.className = 'btn-remove';
         btn.innerHTML = '&times;';
-        btn.onclick = () => removerItem(index);
+        btn.onclick = () => removeItem(index);
         tdBtn.appendChild(btn);
 
-        tr.append(tdNome, tdQtd, tdPreco, tdSub, tdBtn);
+        tr.append(tdName, tdQty, tdPrice, tdSub, tdBtn);
         tbody.appendChild(tr);
     });
 
-    const valorDesconto = totalBruto * (descontoPercent / 100);
-    const totalFinal = totalBruto - valorDesconto;
+    const discountValue = grossTotal * (discountPercent / 100);
+    const totalFinal = grossTotal - discountValue;
 
     document.getElementById('total_orcamento').innerText = 
         totalFinal.toLocaleString('pt-br', { style: 'currency', currency: 'BRL' });
 }
 
-function salvarOrcamento() {
-    if (itensOrcamento.length === 0) return Swal.fire('Erro', 'Adicione itens ao orçamento', 'error');
+function saveQuote() {
+    if (quoteItems.length === 0) return Swal.fire('Erro', 'Adicione itens ao orçamento', 'error');
 
-    const dados = {
+    const payload = {
         id_cliente: document.getElementById('id_cliente').value,
         validade: document.getElementById('validade').value,
         desconto: document.getElementById('desconto_orcamento').value,
         condicoes: document.getElementById('condicoes').value,
         observacoes: document.getElementById('obs_orcamento').value,
-        itens: itensOrcamento
+        itens: quoteItems
     };
 
     fetch('api/salvar_orcamento.php', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': window.CSRF_TOKEN },
-        body: JSON.stringify(dados)
+        body: JSON.stringify(payload)
     })
     .then(r => r.json())
     .then(res => {

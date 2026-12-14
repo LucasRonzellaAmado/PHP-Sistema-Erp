@@ -1,5 +1,4 @@
--- Já confirmado direto no banco: fornecedores.status é ENUM('Ativo','Inativo') e os fornecedores
--- existentes já estão com status = 'Ativo' corretamente. Nada para corrigir aqui — este arquivo
--- fica só como registro. Pode rodar sem risco (não altera nenhum dado, é apenas um SELECT de conferência).
+-- 003: Verification only. fornecedores.status is ENUM('Ativo','Inativo') and requires no change.
+-- Kept for history; it only runs a SELECT and does not modify data.
 
 SELECT id, razao_social, status FROM fornecedores;

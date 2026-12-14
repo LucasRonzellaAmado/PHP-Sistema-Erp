@@ -1,16 +1,16 @@
-function alternarCampos(tipo) {
-    const labelNome = document.getElementById('label_nome');
-    const labelDoc = document.getElementById('label_doc');
-    if(tipo === 'PF') {
-        labelNome.innerText = 'Nome Completo *';
-        labelDoc.innerText = 'CPF *';
+function switchFields(type) {
+    const nameLabel = document.getElementById('label_nome');
+    const documentLabel = document.getElementById('label_doc');
+    if(type === 'PF') {
+        nameLabel.innerText = 'Nome Completo *';
+        documentLabel.innerText = 'CPF *';
     } else {
-        labelNome.innerText = 'Razão Social *';
-        labelDoc.innerText = 'CNPJ *';
+        nameLabel.innerText = 'Razão Social *';
+        documentLabel.innerText = 'CNPJ *';
     }
 }
 
-function buscarEndereco(cep) {
+function lookupAddress(cep) {
     cep = cep.replace(/\D/g, '');
     if(cep.length === 8) {
         fetch(`https://viacep.com.br/ws/${cep}/json/`)

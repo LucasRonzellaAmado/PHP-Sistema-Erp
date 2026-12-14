@@ -1,18 +1,17 @@
 <?php
 require_once 'include/auth.php';
-require_once 'include/conexao.php';
 
 if (!in_array($_SESSION['nivel'], ['gerente', 'vendedor', 'admin'])) {
     header("Location: home.php?erro=sem_permissao");
     exit;
 }
 
-$eid = (int)$_SESSION['empresa_id'];
-$res_clientes = $mysql->query("SELECT id, nome FROM clientes WHERE empresa_id = $eid ORDER BY nome ASC");
-$res_produtos = $mysql->query("SELECT id, nome,
+$companyId = (int)$_SESSION['empresa_id'];
+$customers = $mysql->query("SELECT id, nome FROM clientes WHERE empresa_id = $companyId ORDER BY nome ASC");
+$productsResult = $mysql->query("SELECT id, nome,
     CASE WHEN preco_venda > 0 THEN preco_venda WHEN preco > 0 THEN preco ELSE 0 END as preco
-    FROM estoque WHERE status = 'ATIVO' AND empresa_id = $eid ORDER BY nome ASC");
-$data_validade = date('Y-m-d', strtotime('+7 days'));
+    FROM estoque WHERE status = 'ATIVO' AND empresa_id = $companyId ORDER BY nome ASC");
+$expiryDate = date('Y-m-d', strtotime('+7 days'));
 ?>
 <!DOCTYPE html>
 <html lang="pt-br">
@@ -49,14 +48,14 @@ $data_validade = date('Y-m-d', strtotime('+7 days'));
                             <label>CLIENTE</label>
                             <select id="id_cliente">
                                 <option value="">Cliente Avulso (Não identificado)</option>
-                                <?php while($c = $res_clientes->fetch_assoc()): ?>
+                                <?php while($c = $customers->fetch_assoc()): ?>
                                     <option value="<?= (int)$c['id'] ?>"><?= htmlspecialchars($c['nome']) ?></option>
                                 <?php endwhile; ?>
                             </select>
                         </div>
                         <div class="form-col">
                             <label>VALIDADE</label>
-                            <input type="date" id="validade" value="<?= $data_validade ?>">
+                            <input type="date" id="validade" value="<?= $expiryDate ?>">
                         </div>
                     </div>
                 </div>
@@ -69,8 +68,8 @@ $data_validade = date('Y-m-d', strtotime('+7 days'));
                             <select id="select_produto">
                                 <option value="">Pesquisar produto...</option>
                                 <?php 
-                                $res_produtos->data_seek(0);
-                                while($p = $res_produtos->fetch_assoc()): 
+                                $productsResult->data_seek(0);
+                                while($p = $productsResult->fetch_assoc()): 
                                 ?>
                                     <option value="<?= (int)$p['id'] ?>" data-preco="<?= (float)$p['preco'] ?>" data-nome="<?= htmlspecialchars($p['nome']) ?>">
                                         <?= htmlspecialchars($p['nome']) ?> - R$ <?= number_format($p['preco'], 2, ',', '.') ?>
@@ -82,7 +81,7 @@ $data_validade = date('Y-m-d', strtotime('+7 days'));
                             <label>QTD</label>
                             <input type="number" id="qtd_item" value="1" min="1">
                         </div>
-                        <button type="button" class="btn-primary" onclick="adicionarItemOrcamento()">ADICIONAR</button>
+                        <button type="button" class="btn-primary" onclick="addQuoteItem()">ADICIONAR</button>
                     </div>
 
                     <div class="tabela-container">
@@ -108,7 +107,7 @@ $data_validade = date('Y-m-d', strtotime('+7 days'));
                     
                     <div class="form-group">
                         <label>Desconto (%)</label>
-                        <input type="number" id="desconto_orcamento" value="0" step="0.01" oninput="renderizarTabelaOrcamento()">
+                        <input type="number" id="desconto_orcamento" value="0" step="0.01" oninput="renderQuoteTable()">
                     </div>
 
                     <div class="form-group">
@@ -126,7 +125,7 @@ $data_validade = date('Y-m-d', strtotime('+7 days'));
                         <span class="valor-total" id="total_orcamento">R$ 0,00</span>
                     </div>
 
-                    <button class="btn-save" onclick="salvarOrcamento()"><i class="bi bi-save"></i> SALVAR ORÇAMENTO</button>
+                    <button class="btn-save" onclick="saveQuote()"><i class="bi bi-save"></i> SALVAR ORÇAMENTO</button>
                 </div>
             </div>
         </div>

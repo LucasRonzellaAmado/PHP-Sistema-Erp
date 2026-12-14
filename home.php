@@ -1,55 +1,54 @@
 <?php
 require_once 'include/auth.php';
-require_once 'include/conexao.php';
 
-$eid = (int)$_SESSION['empresa_id'];
+$companyId = (int)$_SESSION['empresa_id'];
 
-// 1. Resumo Financeiro do Dia
-$vendas_hoje = $mysql->query("SELECT SUM(valor_total) as total FROM vendas WHERE data_venda >= CURDATE() AND data_venda < CURDATE() + INTERVAL 1 DAY AND empresa_id = $eid")->fetch_assoc();
-$total_vendas = $vendas_hoje['total'] ?? 0;
+// Today's sales
+$salesToday = $mysql->query("SELECT SUM(valor_total) as total FROM vendas WHERE data_venda >= CURDATE() AND data_venda < CURDATE() + INTERVAL 1 DAY AND empresa_id = $companyId")->fetch_assoc();
+$salesCount = $salesToday['total'] ?? 0;
 
-// 2. Alertas de Estoque
-$estoque_baixo = $mysql->query("SELECT COUNT(*) as total FROM estoque WHERE quantidade <= qtd_minima AND status = 'ATIVO' AND empresa_id = $eid")->fetch_assoc();
+// Low-stock alerts
+$lowStock = $mysql->query("SELECT COUNT(*) as total FROM estoque WHERE quantidade <= qtd_minima AND status = 'ATIVO' AND empresa_id = $companyId")->fetch_assoc();
 
-// 3. Orçamentos Pendentes
-$orc_res = $mysql->query("SELECT COUNT(*) as total FROM orcamentos WHERE status = 'Pendente' AND empresa_id = $eid")->fetch_assoc();
-$total_orc_pendentes = $orc_res['total'] ?? 0;
+// Pending quotes
+$quotesResult = $mysql->query("SELECT COUNT(*) as total FROM orcamentos WHERE status = 'Pendente' AND empresa_id = $companyId")->fetch_assoc();
+$pendingQuotes = $quotesResult['total'] ?? 0;
 
-// 3b. Financeiro (só para gerente/admin)
-$mostra_financeiro = in_array(strtolower($_SESSION['nivel'] ?? ''), ['gerente', 'admin']);
-$total_a_pagar_vencido = 0;
-$total_a_receber_vencido = 0;
-if ($mostra_financeiro) {
-    $r1 = $mysql->query("SELECT COALESCE(SUM(valor),0) as total FROM contas_pagar WHERE status = 'Pendente' AND data_vencimento < CURDATE() AND empresa_id = $eid")->fetch_assoc();
-    $total_a_pagar_vencido = (float)$r1['total'];
-    $r2 = $mysql->query("SELECT COALESCE(SUM(valor),0) as total FROM contas_receber WHERE status = 'Pendente' AND data_vencimento < CURDATE() AND empresa_id = $eid")->fetch_assoc();
-    $total_a_receber_vencido = (float)$r2['total'];
+// Overdue accounts (managers and admins only)
+$showFinancials = in_array(strtolower($_SESSION['nivel'] ?? ''), ['gerente', 'admin']);
+$overduePayables = 0;
+$overdueReceivables = 0;
+if ($showFinancials) {
+    $r1 = $mysql->query("SELECT COALESCE(SUM(valor),0) as total FROM contas_pagar WHERE status = 'Pendente' AND data_vencimento < CURDATE() AND empresa_id = $companyId")->fetch_assoc();
+    $overduePayables = (float)$r1['total'];
+    $r2 = $mysql->query("SELECT COALESCE(SUM(valor),0) as total FROM contas_receber WHERE status = 'Pendente' AND data_vencimento < CURDATE() AND empresa_id = $companyId")->fetch_assoc();
+    $overdueReceivables = (float)$r2['total'];
 }
 
-// 4. Lógica do Gráfico de Linha (Faturamento 7 dias) — uma única query agregada em vez de 7 consultas em loop
-$dias = [];
-$valores = [];
-$faturamento_por_dia = [];
-$res_fat = $mysql->query("SELECT DATE(data_venda) as dia, SUM(valor_total) as total
+// Revenue for the last 7 days (single aggregated query)
+$days = [];
+$values = [];
+$revenueByDay = [];
+$revenueResult = $mysql->query("SELECT DATE(data_venda) as dia, SUM(valor_total) as total
                            FROM vendas
-                           WHERE data_venda >= CURDATE() - INTERVAL 6 DAY AND empresa_id = $eid
+                           WHERE data_venda >= CURDATE() - INTERVAL 6 DAY AND empresa_id = $companyId
                            GROUP BY DATE(data_venda)");
-while ($row = $res_fat->fetch_assoc()) {
-    $faturamento_por_dia[$row['dia']] = (float)$row['total'];
+while ($row = $revenueResult->fetch_assoc()) {
+    $revenueByDay[$row['dia']] = (float)$row['total'];
 }
 for ($i = 6; $i >= 0; $i--) {
-    $data = date('Y-m-d', strtotime("-$i days"));
-    $dias[] = date('d/m', strtotime($data));
-    $valores[] = $faturamento_por_dia[$data] ?? 0;
+    $date = date('Y-m-d', strtotime("-$i days"));
+    $days[] = date('d/m', strtotime($date));
+    $values[] = $revenueByDay[$date] ?? 0;
 }
 
-// 5. Lógica do Gráfico de Rosca (Status Orçamentos)
-$stats_res = $mysql->query("SELECT status, COUNT(*) as qtd FROM orcamentos WHERE empresa_id = $eid GROUP BY status");
-$status_labels = [];
-$status_qtds = [];
-while($row = $stats_res->fetch_assoc()){
-    $status_labels[] = $row['status'];
-    $status_qtds[] = (int)$row['qtd'];
+// Quote status breakdown
+$statsResult = $mysql->query("SELECT status, COUNT(*) as qtd FROM orcamentos WHERE empresa_id = $companyId GROUP BY status");
+$statusLabels = [];
+$statusCounts = [];
+while($row = $statsResult->fetch_assoc()){
+    $statusLabels[] = $row['status'];
+    $statusCounts[] = (int)$row['qtd'];
 }
 ?>
 
@@ -100,33 +99,33 @@ while($row = $stats_res->fetch_assoc()){
         <div class="dashboard-grid">
             <div class="stat-card">
                 <span><i class="bi bi-cash-coin"></i> Faturamento Hoje</span>
-                <h3>R$ <?= number_format($total_vendas, 2, ',', '.') ?></h3>
+                <h3>R$ <?= number_format($salesCount, 2, ',', '.') ?></h3>
                 <a href="historico-venda.php">Ver relatório →</a>
             </div>
 
-            <div class="stat-card <?= ($estoque_baixo['total'] > 0) ? 'alerta' : '' ?>">
+            <div class="stat-card <?= ($lowStock['total'] > 0) ? 'alerta' : '' ?>">
                 <span><i class="bi bi-box-seam"></i> Estoque Crítico</span>
-                <h3><?= $estoque_baixo['total'] ?> <small style="font-size: 14px; color: #94a3b8;">itens</small></h3>
-                <a href="estoque.php" style="<?= ($estoque_baixo['total'] > 0) ? 'color:#ef4444' : '' ?>">Repor agora →</a>
+                <h3><?= $lowStock['total'] ?> <small style="font-size: 14px; color: #94a3b8;">itens</small></h3>
+                <a href="estoque.php" style="<?= ($lowStock['total'] > 0) ? 'color:#ef4444' : '' ?>">Repor agora →</a>
             </div>
 
             <div class="stat-card">
                 <span><i class="bi bi-file-earmark-text"></i> Propostas Abertas</span>
-                <h3><?= $total_orc_pendentes ?></h3>
+                <h3><?= $pendingQuotes ?></h3>
                 <a href="historico-orcamento.php">Acompanhar vendas →</a>
             </div>
 
-            <?php if ($mostra_financeiro): ?>
-            <div class="stat-card <?= $total_a_pagar_vencido > 0 ? 'alerta' : '' ?>">
+            <?php if ($showFinancials): ?>
+            <div class="stat-card <?= $overduePayables > 0 ? 'alerta' : '' ?>">
                 <span><i class="bi bi-arrow-up-circle"></i> Contas a Pagar Atrasadas</span>
-                <h3>R$ <?= number_format($total_a_pagar_vencido, 2, ',', '.') ?></h3>
-                <a href="contas_pagar.php?status=Atrasado" style="<?= $total_a_pagar_vencido > 0 ? 'color:#ef4444' : '' ?>">Ver contas →</a>
+                <h3>R$ <?= number_format($overduePayables, 2, ',', '.') ?></h3>
+                <a href="contas_pagar.php?status=Atrasado" style="<?= $overduePayables > 0 ? 'color:#ef4444' : '' ?>">Ver contas →</a>
             </div>
 
-            <div class="stat-card <?= $total_a_receber_vencido > 0 ? 'alerta' : '' ?>">
+            <div class="stat-card <?= $overdueReceivables > 0 ? 'alerta' : '' ?>">
                 <span><i class="bi bi-arrow-down-circle"></i> Contas a Receber Atrasadas</span>
-                <h3>R$ <?= number_format($total_a_receber_vencido, 2, ',', '.') ?></h3>
-                <a href="contas_receber.php?status=Atrasado" style="<?= $total_a_receber_vencido > 0 ? 'color:#ef4444' : '' ?>">Ver contas →</a>
+                <h3>R$ <?= number_format($overdueReceivables, 2, ',', '.') ?></h3>
+                <a href="contas_receber.php?status=Atrasado" style="<?= $overdueReceivables > 0 ? 'color:#ef4444' : '' ?>">Ver contas →</a>
             </div>
             <?php endif; ?>
         </div>
@@ -152,15 +151,15 @@ while($row = $stats_res->fetch_assoc()){
 </div>
 
 <script>
-// Gráfico de Faturamento
-const ctxFat = document.getElementById('faturamentoChart').getContext('2d');
-new Chart(ctxFat, {
+// Revenue chart
+const revenueCtx = document.getElementById('faturamentoChart').getContext('2d');
+new Chart(revenueCtx, {
     type: 'line',
     data: {
-        labels: <?= json_encode($dias) ?>,
+        labels: <?= json_encode($days) ?>,
         datasets: [{
             label: 'Vendas Diárias',
-            data: <?= json_encode($valores) ?>,
+            data: <?= json_encode($values) ?>,
             borderColor: '#2563eb',
             backgroundColor: 'rgba(37, 99, 235, 0.05)',
             fill: true,
@@ -183,14 +182,14 @@ new Chart(ctxFat, {
     }
 });
 
-// Gráfico de Orçamentos
-const ctxOrc = document.getElementById('orcamentoChart').getContext('2d');
-new Chart(ctxOrc, {
+// Quote status chart
+const quotesCtx = document.getElementById('orcamentoChart').getContext('2d');
+new Chart(quotesCtx, {
     type: 'doughnut',
     data: {
-        labels: <?= json_encode($status_labels) ?>,
+        labels: <?= json_encode($statusLabels) ?>,
         datasets: [{
-            data: <?= json_encode($status_qtds) ?>,
+            data: <?= json_encode($statusCounts) ?>,
             backgroundColor: ['#2563eb', '#10b981', '#f59e0b', '#ef4444', '#64748b'],
             borderWidth: 0,
             hoverOffset: 10
@@ -206,7 +205,7 @@ new Chart(ctxOrc, {
     }
 });
 
-// Relógio em tempo real
+// Live clock
 setInterval(() => {
     document.getElementById('relogio').innerText = new Date().toLocaleTimeString('pt-BR');
 }, 1000);

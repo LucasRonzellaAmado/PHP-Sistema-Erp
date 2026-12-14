@@ -1,58 +1,58 @@
 <?php
 require_once 'include/auth.php';
-require_once 'include/conexao.php';
 
 if (!isset($_SESSION['nivel']) || !in_array($_SESSION['nivel'], ['gerente', 'estoque', 'admin'])) {
     header("Location: home.php?erro=sem_permissao");
     exit;
 }
 
-$erro = '';
+$error = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_verify_form();
 
-    $nome = trim($_POST['nome'] ?? '');
-    $codigo_produto = trim($_POST['codigo_produto'] ?? '');
-    $codigo_barras = trim($_POST['codigo_barras'] ?? '');
-    $categoria = trim($_POST['categoria'] ?? '');
-    $marca = trim($_POST['marca'] ?? '');
-    $unidade = in_array($_POST['unidade'] ?? '', ['KG', 'PEÇA', 'ROLO'], true) ? $_POST['unidade'] : 'PEÇA';
-    $preco_custo = max(0, (float)($_POST['preco_custo'] ?? 0));
-    $preco_venda = max(0, (float)($_POST['preco_venda'] ?? 0));
-    $quantidade = max(0, (int)round((float)($_POST['quantidade'] ?? 0)));
-    $qtd_minima = max(0, (int)round((float)($_POST['qtd_minima'] ?? 0)));
-    $id_fornecedor = !empty($_POST['id_fornecedor']) ? intval($_POST['id_fornecedor']) : null;
+    $name = trim($_POST['nome'] ?? '');
+    $productCode = trim($_POST['codigo_produto'] ?? '');
+    $barcode = trim($_POST['codigo_barras'] ?? '');
+    $category = trim($_POST['categoria'] ?? '');
+    $brand = trim($_POST['marca'] ?? '');
+    $unit = in_array($_POST['unidade'] ?? '', ['KG', 'PEÇA', 'ROLO'], true) ? $_POST['unidade'] : 'PEÇA';
+    $costPrice = max(0, (float)($_POST['preco_custo'] ?? 0));
+    $salePrice = max(0, (float)($_POST['preco_venda'] ?? 0));
+    $quantity = max(0, (int)round((float)($_POST['quantidade'] ?? 0)));
+    $minQuantity = max(0, (int)round((float)($_POST['qtd_minima'] ?? 0)));
+    $supplierId = !empty($_POST['id_fornecedor']) ? intval($_POST['id_fornecedor']) : null;
 
-    if ($nome === '') {
-        $erro = 'Informe o nome do produto.';
+    if ($name === '') {
+        $error = 'Informe o nome do produto.';
     } else {
-        if ($id_fornecedor !== null) {
-            $stmt_forn = $mysql->prepare("SELECT id FROM fornecedores WHERE id = ? AND empresa_id = ?");
-            $stmt_forn->bind_param("ii", $id_fornecedor, $_SESSION['empresa_id']);
-            $stmt_forn->execute();
-            if (!$stmt_forn->get_result()->fetch_assoc()) {
-                $id_fornecedor = null;
+        if ($supplierId !== null) {
+            $stmtSupplier = $mysql->prepare("SELECT id FROM fornecedores WHERE id = ? AND empresa_id = ?");
+            $stmtSupplier->bind_param("ii", $supplierId, $_SESSION['empresa_id']);
+            $stmtSupplier->execute();
+            if (!$stmtSupplier->get_result()->fetch_assoc()) {
+                $supplierId = null;
             }
         }
 
         $stmt = $mysql->prepare("INSERT INTO estoque (nome, codigo_produto, codigo_barras, categoria, marca, unidade, preco_custo, preco_venda, quantidade, qtd_minima, id_fornecedor, status, empresa_id)
                                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ATIVO', ?)");
-        $stmt->bind_param("ssssssddiiii", $nome, $codigo_produto, $codigo_barras, $categoria, $marca, $unidade, $preco_custo, $preco_venda, $quantidade, $qtd_minima, $id_fornecedor, $_SESSION['empresa_id']);
+        $stmt->bind_param("ssssssddiiii", $name, $productCode, $barcode, $category, $brand, $unit, $costPrice, $salePrice, $quantity, $minQuantity, $supplierId, $_SESSION['empresa_id']);
 
         if ($stmt->execute()) {
+            audit_log($mysql, 'produto_criado', 'estoque', $mysql->insert_id, "Produto: $name");
             header("Location: estoque.php?sucesso_edit=1");
             exit;
         }
-        $erro = 'Erro ao salvar produto. Verifique os dados informados.';
-        error_log("cad_estoque.php: " . $mysql->error);
+        $error = 'Erro ao salvar produto. Verifique os dados informados.';
+        error_log("[product] Insert failed: " . $mysql->error);
     }
 }
 
-$eid = (int)$_SESSION['empresa_id'];
-$res_fornecedores = $mysql->query("SELECT id, razao_social FROM fornecedores WHERE status = 'Ativo' AND empresa_id = $eid ORDER BY razao_social ASC");
-$res_categorias = $mysql->query("SELECT nome FROM categorias WHERE status = 1 AND empresa_id = $eid ORDER BY nome ASC");
-$res_marcas = $mysql->query("SELECT nome FROM marcas WHERE status = 1 AND empresa_id = $eid ORDER BY nome ASC");
+$companyId = (int)$_SESSION['empresa_id'];
+$suppliers = $mysql->query("SELECT id, razao_social FROM fornecedores WHERE status = 'Ativo' AND empresa_id = $companyId ORDER BY razao_social ASC");
+$categories = $mysql->query("SELECT nome FROM categorias WHERE status = 1 AND empresa_id = $companyId ORDER BY nome ASC");
+$brands = $mysql->query("SELECT nome FROM marcas WHERE status = 1 AND empresa_id = $companyId ORDER BY nome ASC");
 ?>
 <!DOCTYPE html>
 <html lang="pt-br">
@@ -72,8 +72,8 @@ $res_marcas = $mysql->query("SELECT nome FROM marcas WHERE status = 1 AND empres
         </div>
 
         <div class="card-erp">
-            <?php if ($erro): ?>
-                <p style="color:#dc2626;"><?= htmlspecialchars($erro) ?></p>
+            <?php if ($error): ?>
+                <p style="color:#dc2626;"><?= htmlspecialchars($error) ?></p>
             <?php endif; ?>
 
             <form method="post">
@@ -86,7 +86,7 @@ $res_marcas = $mysql->query("SELECT nome FROM marcas WHERE status = 1 AND empres
                     <div><label>CATEGORIA</label>
                         <select name="categoria" class="input-erp">
                             <option value="">Sem categoria</option>
-                            <?php while ($c = $res_categorias->fetch_assoc()): ?>
+                            <?php while ($c = $categories->fetch_assoc()): ?>
                                 <option value="<?= htmlspecialchars($c['nome']) ?>"><?= htmlspecialchars($c['nome']) ?></option>
                             <?php endwhile; ?>
                         </select>
@@ -95,7 +95,7 @@ $res_marcas = $mysql->query("SELECT nome FROM marcas WHERE status = 1 AND empres
                     <div><label>MARCA</label>
                         <select name="marca" class="input-erp">
                             <option value="">Sem marca</option>
-                            <?php while ($m = $res_marcas->fetch_assoc()): ?>
+                            <?php while ($m = $brands->fetch_assoc()): ?>
                                 <option value="<?= htmlspecialchars($m['nome']) ?>"><?= htmlspecialchars($m['nome']) ?></option>
                             <?php endwhile; ?>
                         </select>
@@ -120,7 +120,7 @@ $res_marcas = $mysql->query("SELECT nome FROM marcas WHERE status = 1 AND empres
                         <label>FORNECEDOR</label>
                         <select name="id_fornecedor" class="input-erp">
                             <option value="">Nenhum</option>
-                            <?php while ($f = $res_fornecedores->fetch_assoc()): ?>
+                            <?php while ($f = $suppliers->fetch_assoc()): ?>
                                 <option value="<?= (int)$f['id'] ?>"><?= htmlspecialchars($f['razao_social']) ?></option>
                             <?php endwhile; ?>
                         </select>

@@ -2,27 +2,27 @@ const inputSearch = document.getElementById('smart_search');
 const resultsDiv = document.getElementById('search_results');
 
 inputSearch.addEventListener('input', function() {
-    const termo = this.value.toLowerCase();
+    const term = this.value.toLowerCase();
     resultsDiv.innerHTML = '';
-    if (termo.length < 1) { resultsDiv.style.display = 'none'; return; }
+    if (term.length < 1) { resultsDiv.style.display = 'none'; return; }
 
-    const filtrados = listaClientes.filter(c => c.nome.toLowerCase().includes(termo) || c.id.toString().includes(termo));
+    const filtered = customerList.filter(c => c.nome.toLowerCase().includes(term) || c.id.toString().includes(term));
 
-    if (filtrados.length > 0) {
-        filtrados.forEach(c => {
+    if (filtered.length > 0) {
+        filtered.forEach(c => {
             const item = document.createElement('div');
             item.className = 'search-item';
-            const spanNome = document.createElement('span');
-            spanNome.textContent = c.nome;
+            const nameSpan = document.createElement('span');
+            nameSpan.textContent = c.nome;
             const bId = document.createElement('b');
             bId.textContent = `#${c.id}`;
-            item.appendChild(spanNome);
+            item.appendChild(nameSpan);
             item.appendChild(document.createTextNode(' '));
             item.appendChild(bId);
             item.onclick = () => {
                 inputSearch.value = `${c.nome} (#${c.id})`;
                 resultsDiv.style.display = 'none';
-                carregarHistorico(c.id);
+                loadHistory(c.id);
             };
             resultsDiv.appendChild(item);
         });
@@ -32,21 +32,21 @@ inputSearch.addEventListener('input', function() {
     }
 });
 
-function carregarHistorico(idCliente) {
-    const corpo = document.getElementById('corpo_historico');
-    corpo.innerHTML = "<tr><td colspan='7' style='text-align:center;'>Carregando dados...</td></tr>";
+function loadHistory(customerId) {
+    const body = document.getElementById('corpo_historico');
+    body.innerHTML = "<tr><td colspan='7' style='text-align:center;'>Carregando dados...</td></tr>";
 
-    fetch(`api/get_saldo_devedor.php?id_cliente=${idCliente}`)
+    fetch(`api/get_saldo_devedor.php?id_cliente=${customerId}`)
         .then(r => r.json())
-        .then(dados => {
+        .then(payload => {
             const box = document.getElementById('box_saldo_devedor');
-            const valorEl = document.getElementById('valor_saldo_devedor');
-            if (dados.saldo > 0) {
-                let texto = 'R$ ' + dados.saldo.toLocaleString('pt-BR', {minimumFractionDigits: 2});
-                if (dados.validar_limite) {
-                    texto += ' de R$ ' + dados.limite.toLocaleString('pt-BR', {minimumFractionDigits: 2}) + ' de limite';
+            const valueElement = document.getElementById('valor_saldo_devedor');
+            if (payload.saldo > 0) {
+                let text = 'R$ ' + payload.saldo.toLocaleString('pt-BR', {minimumFractionDigits: 2});
+                if (payload.validar_limite) {
+                    text += ' de R$ ' + payload.limite.toLocaleString('pt-BR', {minimumFractionDigits: 2}) + ' de limite';
                 }
-                valorEl.innerText = texto;
+                valueElement.innerText = text;
                 box.style.display = 'block';
             } else {
                 box.style.display = 'none';
@@ -54,59 +54,59 @@ function carregarHistorico(idCliente) {
         })
         .catch(() => {});
 
-    fetch(`api/get_historico.php?id_cliente=${idCliente}`)
+    fetch(`api/get_historico.php?id_cliente=${customerId}`)
         .then(response => response.json())
         .then(vendas => {
-            corpo.innerHTML = "";
+            body.innerHTML = "";
             if (vendas.length === 0) {
-                corpo.innerHTML = "<tr><td colspan='7' style='text-align:center;'>Nenhuma venda encontrada.</td></tr>";
+                body.innerHTML = "<tr><td colspan='7' style='text-align:center;'>Nenhuma venda encontrada.</td></tr>";
                 return;
             }
             vendas.forEach(v => {
-                const valorUnitario = parseFloat(v.valor_venda || 0);
-                const qtd = parseFloat(v.quantidade || 0);
-                const subtotal = valorUnitario * qtd;
+                const unitPrice = parseFloat(v.valor_venda || 0);
+                const qty = parseFloat(v.quantidade || 0);
+                const subtotal = unitPrice * qty;
 
                 const tr = document.createElement('tr');
 
-                const tdData = document.createElement('td');
-                tdData.textContent = v.data_venda || '---';
+                const tdDate = document.createElement('td');
+                tdDate.textContent = v.data_venda || '---';
 
-                const tdProduto = document.createElement('td');
-                tdProduto.textContent = v.nome_produto || '';
+                const tdProduct = document.createElement('td');
+                tdProduct.textContent = v.nome_produto || '';
 
-                const tdQtd = document.createElement('td');
-                tdQtd.textContent = qtd;
+                const tdQty = document.createElement('td');
+                tdQty.textContent = qty;
 
                 const tdUnit = document.createElement('td');
-                tdUnit.textContent = 'R$ ' + valorUnitario.toLocaleString('pt-BR', {minimumFractionDigits: 2});
+                tdUnit.textContent = 'R$ ' + unitPrice.toLocaleString('pt-BR', {minimumFractionDigits: 2});
 
                 const tdSub = document.createElement('td');
                 tdSub.textContent = 'R$ ' + subtotal.toLocaleString('pt-BR', {minimumFractionDigits: 2});
 
-                const tdPgto = document.createElement('td');
-                const badgePgto = document.createElement('span');
-                badgePgto.className = 'badge-pgto';
-                badgePgto.textContent = v.metodo_pagamento || 'DINHEIRO';
-                tdPgto.appendChild(badgePgto);
+                const tdPayment = document.createElement('td');
+                const paymentBadge = document.createElement('span');
+                paymentBadge.className = 'badge-pgto';
+                paymentBadge.textContent = v.metodo_pagamento || 'DINHEIRO';
+                tdPayment.appendChild(paymentBadge);
 
-                const tdAcoes = document.createElement('td');
-                const btnVer = document.createElement('button');
-                btnVer.className = 'btn-action btn-view';
-                btnVer.innerHTML = '<i class="bi bi-eye"></i>';
-                btnVer.onclick = () => verDetalhes(v.id, v.nome_produto, qtd, valorUnitario, v.data_venda);
-                const btnImprimir = document.createElement('button');
-                btnImprimir.className = 'btn-action btn-print';
-                btnImprimir.innerHTML = '<i class="bi bi-printer"></i>';
-                btnImprimir.onclick = () => imprimirVenda(v.id);
-                tdAcoes.appendChild(btnVer);
-                tdAcoes.appendChild(btnImprimir);
+                const tdActions = document.createElement('td');
+                const viewBtn = document.createElement('button');
+                viewBtn.className = 'btn-action btn-view';
+                viewBtn.innerHTML = '<i class="bi bi-eye"></i>';
+                viewBtn.onclick = () => showDetails(v.id, v.nome_produto, qty, unitPrice, v.data_venda);
+                const printBtn = document.createElement('button');
+                printBtn.className = 'btn-action btn-print';
+                printBtn.innerHTML = '<i class="bi bi-printer"></i>';
+                printBtn.onclick = () => printSale(v.id);
+                tdActions.appendChild(viewBtn);
+                tdActions.appendChild(printBtn);
 
-                tr.append(tdData, tdProduto, tdQtd, tdUnit, tdSub, tdPgto, tdAcoes);
-                corpo.appendChild(tr);
+                tr.append(tdDate, tdProduct, tdQty, tdUnit, tdSub, tdPayment, tdActions);
+                body.appendChild(tr);
             });
         }).catch(() => {
-            corpo.innerHTML = "<tr><td colspan='7' class='txt-red'>Erro de conexão.</td></tr>";
+            body.innerHTML = "<tr><td colspan='7' class='txt-red'>Erro de conexão.</td></tr>";
         });
 }
 
@@ -116,21 +116,21 @@ function escapeHtml(str) {
     return div.innerHTML;
 }
 
-function verDetalhes(id, produto, qtd, valor, data) {
-    const total = parseFloat(qtd) * parseFloat(valor);
+function showDetails(id, productName, qty, price, data) {
+    const total = parseFloat(qty) * parseFloat(price);
     Swal.fire({
         title: `Detalhes da Venda #${escapeHtml(id)}`,
         html: `<div style="text-align: left; line-height: 2;"><hr>
-                <b>Data:</b> ${escapeHtml(data)}<br><b>Produto:</b> ${escapeHtml(produto)}<br>
-                <b>Quantidade:</b> ${escapeHtml(qtd)}<br><b>Valor Unit.:</b> R$ ${parseFloat(valor).toLocaleString('pt-BR', {minimumFractionDigits: 2})}<br>
+                <b>Data:</b> ${escapeHtml(data)}<br><b>Produto:</b> ${escapeHtml(productName)}<br>
+                <b>Quantidade:</b> ${escapeHtml(qty)}<br><b>Valor Unit.:</b> R$ ${parseFloat(price).toLocaleString('pt-BR', {minimumFractionDigits: 2})}<br>
                 <b style="color: #2563eb; font-size: 1.2em;">Total: R$ ${total.toLocaleString('pt-BR', {minimumFractionDigits: 2})}</b></div>`,
         icon: 'info', confirmButtonColor: '#2563eb'
     });
 }
 
-function imprimirVenda(idVenda) {
-    if(!idVenda) return;
-    window.open(`imprimir_cupom.php?id=${idVenda}`, '_blank');
+function printSale(saleId) {
+    if(!saleId) return;
+    window.open(`imprimir_cupom.php?id=${saleId}`, '_blank');
 }
 
 function toggleCard(id, iconId) {
@@ -142,29 +142,29 @@ function toggleCard(id, iconId) {
     txt.innerText = el.classList.contains('collapsed') ? "CLIQUE PARA ABRIR" : "RECOLHER FORMULÁRIO";
 }
 
-function toggleCampos(tipo) {
-    const boxFantasia = document.getElementById('box_fantasia');
-    const labelNome = document.getElementById('label_nome');
-    const labelDoc = document.getElementById('label_doc');
+function toggleFields(type) {
+    const tradeNameBox = document.getElementById('box_fantasia');
+    const nameLabel = document.getElementById('label_nome');
+    const documentLabel = document.getElementById('label_doc');
 
-    if(tipo === 'PJ') {
-        boxFantasia.style.display = 'flex';
-        labelNome.innerText = 'Razão Social';
-        labelDoc.innerText = 'CNPJ';
+    if(type === 'PJ') {
+        tradeNameBox.style.display = 'flex';
+        nameLabel.innerText = 'Razão Social';
+        documentLabel.innerText = 'CNPJ';
     } else {
-        boxFantasia.style.display = 'none';
-        labelNome.innerText = 'Nome Completo';
-        labelDoc.innerText = 'CPF';
+        tradeNameBox.style.display = 'none';
+        nameLabel.innerText = 'Nome Completo';
+        documentLabel.innerText = 'CPF';
     }
 }
 
-function toggleLimite(v) {
+function toggleCreditLimit(v) {
     const inp = document.getElementById('limite_credito');
     if(v == "0") { inp.value = "ILIMITADO"; inp.readOnly = true; }
     else { inp.value = "0,00"; inp.readOnly = false; }
 }
 
-function buscaCEP(cep) {
+function lookupPostalCode(cep) {
     fetch(`https://viacep.com.br/ws/${cep.replace(/\D/g, '')}/json/`)
     .then(r => r.json()).then(d => {
         if(!d.erro) {
@@ -176,10 +176,10 @@ function buscaCEP(cep) {
     });
 }
 
-function confirmarCadastro(id, nome) {
+function confirmRegistration(id, name) {
     Swal.fire({
         title: 'Cliente Cadastrado!',
-        html: `<div class="swal-custom-box"><b>ID:</b> #${id}<br><b>Nome:</b> ${nome}</div>`,
+        html: `<div class="swal-custom-box"><b>ID:</b> #${escapeHtml(id)}<br><b>Nome:</b> ${escapeHtml(name)}</div>`,
         icon: 'success', confirmButtonColor: '#2563eb'
     }).then(() => { window.location='cliente.php'; });
 }

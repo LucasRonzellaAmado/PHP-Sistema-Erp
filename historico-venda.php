@@ -1,16 +1,15 @@
 <?php
 require_once 'include/auth.php';
-require_once 'include/conexao.php';
 
 if (!in_array($_SESSION['nivel'], ['gerente', 'vendedor', 'caixa', 'admin'])) {
     header("Location: home.php?erro=sem_permissao");
     exit;
 }
 
-$data_inicio = isset($_GET['data_inicio']) ? $_GET['data_inicio'] : date('Y-m-d');
-$data_fim = isset($_GET['data_fim']) ? $_GET['data_fim'] : date('Y-m-d');
-$inicio_periodo = "$data_inicio 00:00:00";
-$fim_periodo = "$data_fim 23:59:59";
+$startDate = isset($_GET['data_inicio']) ? $_GET['data_inicio'] : date('Y-m-d');
+$endDate = isset($_GET['data_fim']) ? $_GET['data_fim'] : date('Y-m-d');
+$periodStart = "$startDate 00:00:00";
+$periodEnd = "$endDate 23:59:59";
 
 $sql = "SELECT v.*, u.nome as nome_vendedor,
         (SELECT COUNT(*) FROM venda_itens vi WHERE vi.id_venda = v.id AND vi.empresa_id = v.empresa_id) as total_itens
@@ -19,15 +18,15 @@ $sql = "SELECT v.*, u.nome as nome_vendedor,
         WHERE v.data_venda BETWEEN ? AND ? AND v.empresa_id = ?
         ORDER BY v.id DESC";
 $stmt = $mysql->prepare($sql);
-$stmt->bind_param("ssi", $inicio_periodo, $fim_periodo, $_SESSION['empresa_id']);
+$stmt->bind_param("ssi", $periodStart, $periodEnd, $_SESSION['empresa_id']);
 $stmt->execute();
-$vendas = $stmt->get_result();
+$sales = $stmt->get_result();
 
-$sql_soma = "SELECT SUM(valor_total) as total_periodo FROM vendas WHERE data_venda BETWEEN ? AND ? AND empresa_id = ?";
-$stmt_soma = $mysql->prepare($sql_soma);
-$stmt_soma->bind_param("ssi", $inicio_periodo, $fim_periodo, $_SESSION['empresa_id']);
-$stmt_soma->execute();
-$total_faturado = $stmt_soma->get_result()->fetch_assoc()['total_periodo'] ?? 0;
+$sqlSum = "SELECT SUM(valor_total) as total_periodo FROM vendas WHERE data_venda BETWEEN ? AND ? AND empresa_id = ?";
+$stmtSum = $mysql->prepare($sqlSum);
+$stmtSum->bind_param("ssi", $periodStart, $periodEnd, $_SESSION['empresa_id']);
+$stmtSum->execute();
+$totalRevenue = $stmtSum->get_result()->fetch_assoc()['total_periodo'] ?? 0;
 ?>
 <!DOCTYPE html>
 <html lang="pt-br">
@@ -49,18 +48,18 @@ $total_faturado = $stmt_soma->get_result()->fetch_assoc()['total_periodo'] ?? 0;
                 </div>
                 <div class="resumo-faturamento">
                     <small>TOTAL NO PERÍODO</small>
-                    <strong>R$ <?= number_format($total_faturado, 2, ',', '.') ?></strong>
+                    <strong>R$ <?= number_format($totalRevenue, 2, ',', '.') ?></strong>
                 </div>
             </div>
 
             <form method="GET" class="filtros-venda">
                 <div class="filter-field">
                     <label>INÍCIO</label>
-                    <input type="date" name="data_inicio" value="<?= htmlspecialchars($data_inicio) ?>" class="input-erp">
+                    <input type="date" name="data_inicio" value="<?= htmlspecialchars($startDate) ?>" class="input-erp">
                 </div>
                 <div class="filter-field">
                     <label>FIM</label>
-                    <input type="date" name="data_fim" value="<?= htmlspecialchars($data_fim) ?>" class="input-erp">
+                    <input type="date" name="data_fim" value="<?= htmlspecialchars($endDate) ?>" class="input-erp">
                 </div>
                 <button type="submit" class="btn-filtrar">FILTRAR</button>
             </form>
@@ -79,8 +78,8 @@ $total_faturado = $stmt_soma->get_result()->fetch_assoc()['total_periodo'] ?? 0;
                         </tr>
                     </thead>
                     <tbody>
-                        <?php if($vendas && $vendas->num_rows > 0): ?>
-                            <?php while($v = $vendas->fetch_assoc()): ?>
+                        <?php if($sales && $sales->num_rows > 0): ?>
+                            <?php while($v = $sales->fetch_assoc()): ?>
                             <tr>
                                 <td class="txt-id">#<?= $v['id'] ?></td>
                                 <td>

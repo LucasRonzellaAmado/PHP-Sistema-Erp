@@ -1,6 +1,5 @@
 <?php
 require_once 'include/auth.php';
-require_once 'include/conexao.php';
 
 if (!isset($_SESSION['caixa_aberto']) || $_SESSION['caixa_aberto'] === false) {
     echo "<!DOCTYPE html>
@@ -37,7 +36,7 @@ if (!in_array($_SESSION['nivel'], ['gerente', 'vendedor', 'caixa', 'admin'])) {
     exit;
 }
 
-$res_formas_pagamento = $mysql->query("SELECT nome, permite_prazo FROM formas_pagamento WHERE status = 1 AND empresa_id = " . (int)$_SESSION['empresa_id'] . " ORDER BY id ASC");
+$paymentMethods = $mysql->query("SELECT nome, permite_prazo FROM formas_pagamento WHERE status = 1 AND empresa_id = " . (int)$_SESSION['empresa_id'] . " ORDER BY id ASC");
 ?>
 <!DOCTYPE html>
 <html lang="pt-br">
@@ -96,12 +95,14 @@ $res_formas_pagamento = $mysql->query("SELECT nome, permite_prazo FROM formas_pa
             </div>
         </header>
 
+        <div id="aviso_orcamento" style="display:none; margin:0 0 15px; padding:10px 14px; border-radius:8px; background:#eff6ff; border:1px solid #bfdbfe; color:#1e40af; font-weight:600;"></div>
+
         <div class="pdv-grid">
             <div class="col-principal">
                 <section class="card-erp">
                     <label class="label-tiny">1. IDENTIFICAR CLIENTE</label>
                     <div class="cliente-input-group">
-                        <input type="number" id="busca_id_cliente" placeholder="ID" oninput="buscarClientePorId(this.value)">
+                        <input type="number" id="busca_id_cliente" placeholder="ID" oninput="findCustomerById(this.value)">
                         <select id="id_cliente" style="width: 100%">
                             <option value="<?= (int)$_SESSION['cliente_avulso_id'] ?>">Consumidor Final</option>
                         </select>
@@ -116,7 +117,7 @@ $res_formas_pagamento = $mysql->query("SELECT nome, permite_prazo FROM formas_pa
                             <option value="">Pesquisar código ou nome...</option>
                         </select>
                         <input type="number" id="qtd_item" value="1" min="1" style="width: 80px;">
-                        <button class="btn-add-pdv" onclick="adicionarItemPDV()">ADICIONAR</button>
+                        <button class="btn-add-pdv" onclick="addPosItem()">ADICIONAR</button>
                     </div>
 
                     <div class="scroll-table">
@@ -145,13 +146,13 @@ $res_formas_pagamento = $mysql->query("SELECT nome, permite_prazo FROM formas_pa
                     
                     <div class="resumo-linha">
                         <label>Desconto (R$):</label>
-                        <input type="number" id="desconto_geral" value="0.00" step="0.01" oninput="recalcularPDV()">
+                        <input type="number" id="desconto_geral" value="0.00" step="0.01" oninput="recalculatePos()">
                     </div>
 
                     <hr>
 
                     <label class="label-tiny">TIPO DE PEDIDO</label>
-                    <select id="tipo_venda" onchange="toggleEntregaInterface()" class="form-control mb-2">
+                    <select id="tipo_venda" onchange="toggleDeliveryFields()" class="form-control mb-2">
                         <option value="Local">Balcão / Retirada</option>
                         <option value="Entrega">Entrega</option>
                     </select>
@@ -162,12 +163,12 @@ $res_formas_pagamento = $mysql->query("SELECT nome, permite_prazo FROM formas_pa
                             <input type="text" id="ent_numero" class="form-control" placeholder="Nº" style="width: 30%;">
                             <input type="text" id="ent_bairro" class="form-control" placeholder="Bairro" style="width: 70%;">
                         </div>
-                        <input type="number" id="ent_frete" class="form-control" placeholder="Taxa de Entrega R$" oninput="recalcularPDV()">
+                        <input type="number" id="ent_frete" class="form-control" placeholder="Taxa de Entrega R$" oninput="recalculatePos()">
                     </div>
 
                     <label class="label-tiny mt-2">FORMA DE PAGAMENTO</label>
-                    <select id="forma_pagamento" onchange="toggleParcelas()">
-                        <?php while ($fp = $res_formas_pagamento->fetch_assoc()): ?>
+                    <select id="forma_pagamento" onchange="toggleInstallments()">
+                        <?php while ($fp = $paymentMethods->fetch_assoc()): ?>
                             <option value="<?= htmlspecialchars($fp['nome']) ?>" data-prazo="<?= (int)$fp['permite_prazo'] ?>"><?= htmlspecialchars($fp['nome']) ?></option>
                         <?php endwhile; ?>
                     </select>
@@ -200,14 +201,14 @@ $res_formas_pagamento = $mysql->query("SELECT nome, permite_prazo FROM formas_pa
                         <span class="label-fiscal">Gerar Nota Fiscal?</span>
                     </div>
 
-                    <button class="btn-finalize" onclick="finalizarVendaPDV()"><i class="bi bi-check2-circle"></i> FINALIZAR VENDA</button>
+                    <button class="btn-finalize" onclick="finalizePosSale()"><i class="bi bi-check2-circle"></i> FINALIZAR VENDA</button>
                 </div>
             </div>
         </div>
     </div>
 </div>
 
-<script>window.CLIENTE_AVULSO_ID = <?= json_encode((string)(int)$_SESSION['cliente_avulso_id']) ?>;</script>
+<script>window.WALK_IN_CUSTOMER_ID = <?= json_encode((string)(int)$_SESSION['cliente_avulso_id']) ?>;</script>
 <script src="assents/pdv_venda.js"></script>
 <script>
 $(document).ready(function() {
@@ -263,7 +264,7 @@ $(document).ready(function() {
     $('#qtd_item').on('keypress', function(e) {
         if(e.which == 13) {
             e.preventDefault();
-            adicionarItemPDV();
+            addPosItem();
             $prodSelect.select2('open');
         }
     });

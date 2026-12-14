@@ -1,6 +1,5 @@
 <?php
 require_once '../include/auth.php';
-require_once '../include/conexao.php';
 
 header('Content-Type: application/json');
 
@@ -18,16 +17,16 @@ if (!$input) {
     exit;
 }
 
-$usuario_id = $_SESSION['id'];
-$id_fornecedor = !empty($input['id_fornecedor']) ? intval($input['id_fornecedor']) : null;
-$itens = $input['itens'] ?? [];
+$userId = $_SESSION['id'];
+$supplierId = !empty($input['id_fornecedor']) ? intval($input['id_fornecedor']) : null;
+$items = $input['itens'] ?? [];
 
-if (!$id_fornecedor) {
+if (!$supplierId) {
     echo json_encode(['success' => false, 'message' => 'Selecione um fornecedor.']);
     exit;
 }
 
-if (empty($itens)) {
+if (empty($items)) {
     echo json_encode(['success' => false, 'message' => 'O pedido está vazio.']);
     exit;
 }
@@ -35,74 +34,75 @@ if (empty($itens)) {
 $mysql->begin_transaction();
 
 try {
-    // Confirma que o fornecedor existe e está ativo
-    $stmt_f = $mysql->prepare("SELECT id FROM fornecedores WHERE id = ? AND status = 'Ativo' AND empresa_id = ?");
-    $stmt_f->bind_param("ii", $id_fornecedor, $_SESSION['empresa_id']);
-    $stmt_f->execute();
-    if (!$stmt_f->get_result()->fetch_assoc()) {
+    // The supplier must exist and be active.
+    $stmtSupplier = $mysql->prepare("SELECT id FROM fornecedores WHERE id = ? AND status = 'Ativo' AND empresa_id = ?");
+    $stmtSupplier->bind_param("ii", $supplierId, $_SESSION['empresa_id']);
+    $stmtSupplier->execute();
+    if (!$stmtSupplier->get_result()->fetch_assoc()) {
         throw new Exception("Fornecedor inválido.");
     }
 
-    // Preço vem sempre do banco, nunca do cliente, para evitar pedidos com custo adulterado
-    $itens_calculados = [];
-    $total_pedido = 0;
+    // Cost prices always come from the database to prevent tampered orders.
+    $pricedItems = [];
+    $orderTotal = 0;
 
-    foreach ($itens as $i) {
-        $prod_id = intval($i['id'] ?? 0);
-        $qtd = intval($i['qtd'] ?? 0);
-        if ($prod_id <= 0 || $qtd <= 0) {
+    foreach ($items as $i) {
+        $productId = intval($i['id'] ?? 0);
+        $qty = intval($i['qtd'] ?? 0);
+        if ($productId <= 0 || $qty <= 0) {
             throw new Exception("Item inválido no pedido.");
         }
 
-        $stmt_p = $mysql->prepare("SELECT preco_custo FROM estoque WHERE id = ? AND id_fornecedor = ? AND status = 'ATIVO' AND empresa_id = ?");
-        $stmt_p->bind_param("iii", $prod_id, $id_fornecedor, $_SESSION['empresa_id']);
-        $stmt_p->execute();
-        $produto = $stmt_p->get_result()->fetch_assoc();
-        if (!$produto) {
-            throw new Exception("Produto #$prod_id não pertence a este fornecedor.");
+        $stmtProduct = $mysql->prepare("SELECT preco_custo FROM estoque WHERE id = ? AND id_fornecedor = ? AND status = 'ATIVO' AND empresa_id = ?");
+        $stmtProduct->bind_param("iii", $productId, $supplierId, $_SESSION['empresa_id']);
+        $stmtProduct->execute();
+        $product = $stmtProduct->get_result()->fetch_assoc();
+        if (!$product) {
+            throw new Exception("Produto #$productId não pertence a este fornecedor.");
         }
 
-        $preco = (float)$produto['preco_custo'];
-        $sub = $preco * $qtd;
-        $total_pedido += $sub;
+        $price = (float)$product['preco_custo'];
+        $sub = $price * $qty;
+        $orderTotal += $sub;
 
-        $itens_calculados[] = ['id' => $prod_id, 'qtd' => $qtd, 'preco' => $preco, 'sub' => $sub];
+        $pricedItems[] = ['id' => $productId, 'qtd' => $qty, 'preco' => $price, 'sub' => $sub];
     }
 
     $sql = "INSERT INTO pedidos_compra (id_fornecedor, usuario_id, valor_total, status, data_pedido, empresa_id)
             VALUES (?, ?, ?, 'Pendente', NOW(), ?)";
 
     $stmt = $mysql->prepare($sql);
-    $stmt->bind_param("iidi", $id_fornecedor, $usuario_id, $total_pedido, $_SESSION['empresa_id']);
+    $stmt->bind_param("iidi", $supplierId, $userId, $orderTotal, $_SESSION['empresa_id']);
 
     if (!$stmt->execute()) throw new Exception("Falha ao gravar pedido.");
 
-    $id_pedido = $mysql->insert_id;
+    $orderId = $mysql->insert_id;
 
-    $stmt_i = $mysql->prepare("INSERT INTO pedido_compra_itens (id_pedido, id_produto, quantidade, preco_custo, subtotal, empresa_id) VALUES (?, ?, ?, ?, ?, ?)");
+    $stmtItem = $mysql->prepare("INSERT INTO pedido_compra_itens (id_pedido, id_produto, quantidade, preco_custo, subtotal, empresa_id) VALUES (?, ?, ?, ?, ?, ?)");
 
-    foreach ($itens_calculados as $item) {
-        $stmt_i->bind_param("iiiddi", $id_pedido, $item['id'], $item['qtd'], $item['preco'], $item['sub'], $_SESSION['empresa_id']);
-        if (!$stmt_i->execute()) throw new Exception("Erro ao registrar item do pedido.");
+    foreach ($pricedItems as $item) {
+        $stmtItem->bind_param("iiiddi", $orderId, $item['id'], $item['qtd'], $item['preco'], $item['sub'], $_SESSION['empresa_id']);
+        if (!$stmtItem->execute()) throw new Exception("Erro ao registrar item do pedido.");
     }
 
-    // Gera automaticamente a conta a pagar correspondente (vencimento padrão de 30 dias)
-    $descricao_cp = "Pedido de compra #$id_pedido";
-    $vencimento_cp = date('Y-m-d', strtotime('+30 days'));
-    $stmt_cp = $mysql->prepare("INSERT INTO contas_pagar (id_fornecedor, id_pedido_compra, descricao, valor, data_vencimento, status, usuario_id, empresa_id)
+    // Create the matching account payable (default due date: 30 days).
+    $payableDescription = "Pedido de compra #$orderId";
+    $payableDueDate = date('Y-m-d', strtotime('+30 days'));
+    $stmtPayable = $mysql->prepare("INSERT INTO contas_pagar (id_fornecedor, id_pedido_compra, descricao, valor, data_vencimento, status, usuario_id, empresa_id)
                                  VALUES (?, ?, ?, ?, ?, 'Pendente', ?, ?)");
-    $stmt_cp->bind_param("iisdsii", $id_fornecedor, $id_pedido, $descricao_cp, $total_pedido, $vencimento_cp, $usuario_id, $_SESSION['empresa_id']);
-    if (!$stmt_cp->execute()) throw new Exception("Erro ao gerar conta a pagar do pedido.");
+    $stmtPayable->bind_param("iisdsii", $supplierId, $orderId, $payableDescription, $orderTotal, $payableDueDate, $userId, $_SESSION['empresa_id']);
+    if (!$stmtPayable->execute()) throw new Exception("Erro ao gerar conta a pagar do pedido.");
 
     $mysql->commit();
+    audit_log($mysql, 'pedido_compra_criado', 'pedidos_compra', $orderId, "Total: R$ " . number_format($orderTotal, 2, ',', '.'));
 
     echo json_encode([
         'success' => true,
-        'id' => $id_pedido
+        'id' => $orderId
     ]);
 
 } catch (Exception $e) {
     $mysql->rollback();
-    error_log("salvar_pedido_compra.php: " . $e->getMessage());
+    error_log("[purchase-order] Save rolled back: " . $e->getMessage());
     echo json_encode(['success' => false, 'message' => $e->getMessage()]);
 }

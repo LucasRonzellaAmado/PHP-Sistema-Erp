@@ -1,27 +1,26 @@
 <?php
 require_once 'include/auth.php';
-require_once 'include/conexao.php';
 
-$meu_nivel = strtolower($_SESSION['nivel'] ?? '');
-if (!in_array($meu_nivel, ['admin', 'gerente'], true)) {
+$myRole = strtolower($_SESSION['nivel'] ?? '');
+if (!in_array($myRole, ['admin', 'gerente'], true)) {
     header("Location: home.php?erro=sem_permissao");
     exit;
 }
-$sou_admin = $meu_nivel === 'admin';
+$isAdmin = $myRole === 'admin';
 
-$busca = isset($_GET['busca']) ? trim($_GET['busca']) : '';
+$search = isset($_GET['busca']) ? trim($_GET['busca']) : '';
 
-if ($busca !== '') {
-    $like = "%$busca%";
+if ($search !== '') {
+    $like = "%$search%";
     $stmt = $mysql->prepare("SELECT id, usuario, nome, nivel, status FROM usuarios WHERE empresa_id = ? AND (nome LIKE ? OR usuario LIKE ?) ORDER BY nome ASC");
     $stmt->bind_param("iss", $_SESSION['empresa_id'], $like, $like);
     $stmt->execute();
-    $res = $stmt->get_result();
+    $result = $stmt->get_result();
 } else {
-    $res = $mysql->query("SELECT id, usuario, nome, nivel, status FROM usuarios WHERE empresa_id = " . (int)$_SESSION['empresa_id'] . " ORDER BY nome ASC");
+    $result = $mysql->query("SELECT id, usuario, nome, nivel, status FROM usuarios WHERE empresa_id = " . (int)$_SESSION['empresa_id'] . " ORDER BY nome ASC");
 }
 
-$NIVEIS_LABEL = [
+$ROLE_LABELS = [
     'admin' => 'Administrador',
     'gerente' => 'Gerente',
     'vendedor' => 'Vendedor',
@@ -63,7 +62,7 @@ $NIVEIS_LABEL = [
         <div class="card-erp">
             <div class="filter-bar">
                 <form method="GET" action="usuarios.php" class="search-form">
-                    <input type="text" name="busca" placeholder="Buscar por nome ou login..." value="<?= htmlspecialchars($busca) ?>">
+                    <input type="text" name="busca" placeholder="Buscar por nome ou login..." value="<?= htmlspecialchars($search) ?>">
                     <button type="submit"><i class="bi bi-search"></i> Filtrar</button>
                 </form>
             </div>
@@ -80,22 +79,22 @@ $NIVEIS_LABEL = [
                         </tr>
                     </thead>
                     <tbody>
-                        <?php if ($res->num_rows > 0): ?>
-                            <?php while ($row = $res->fetch_assoc()):
-                                $ativo = (string)$row['status'] === '1';
-                                $nivel_key = strtolower($row['nivel']);
+                        <?php if ($result->num_rows > 0): ?>
+                            <?php while ($row = $result->fetch_assoc()):
+                                $active = (string)$row['status'] === '1';
+                                $roleKey = strtolower($row['nivel']);
                             ?>
                             <tr>
                                 <td class="txt-bold"><?= htmlspecialchars($row['usuario']) ?></td>
                                 <td><?= htmlspecialchars($row['nome']) ?></td>
-                                <td><span class="badge-categoria"><?= htmlspecialchars($NIVEIS_LABEL[$nivel_key] ?? $row['nivel']) ?></span></td>
-                                <td><span class="status-dot <?= $ativo ? 'status-active' : 'status-inactive' ?>"><?= $ativo ? 'ATIVO' : 'INATIVO' ?></span></td>
+                                <td><span class="badge-categoria"><?= htmlspecialchars($ROLE_LABELS[$roleKey] ?? $row['nivel']) ?></span></td>
+                                <td><span class="status-dot <?= $active ? 'status-active' : 'status-inactive' ?>"><?= $active ? 'ATIVO' : 'INATIVO' ?></span></td>
                                 <td class="actions-cell">
-                                    <?php if ($sou_admin || $nivel_key !== 'admin'): ?>
+                                    <?php if ($isAdmin || $roleKey !== 'admin'): ?>
                                         <a href="editar_usuario.php?id=<?= (int)$row['id'] ?>" class="btn-edit" title="Editar"><i class="bi bi-pencil"></i></a>
                                         <?php if ($row['id'] != $_SESSION['id']): ?>
-                                            <button onclick="confirmarToggle(<?= (int)$row['id'] ?>, <?= $ativo ? 'true' : 'false' ?>)" class="btn-delete" title="<?= $ativo ? 'Desativar' : 'Reativar' ?>">
-                                                <i class="bi <?= $ativo ? 'bi-slash-circle' : 'bi-check-circle' ?>"></i>
+                                            <button onclick="confirmToggle(<?= (int)$row['id'] ?>, <?= $active ? 'true' : 'false' ?>)" class="btn-delete" title="<?= $active ? 'Desativar' : 'Reativar' ?>">
+                                                <i class="bi <?= $active ? 'bi-slash-circle' : 'bi-check-circle' ?>"></i>
                                             </button>
                                         <?php endif; ?>
                                     <?php else: ?>
@@ -115,10 +114,10 @@ $NIVEIS_LABEL = [
 </div>
 
 <script>
-function confirmarToggle(id, ativo) {
+function confirmToggle(id, isActive) {
     Swal.fire({
-        title: ativo ? 'Desativar usuário?' : 'Reativar usuário?',
-        text: ativo ? 'O usuário não conseguirá mais fazer login.' : 'O usuário voltará a conseguir fazer login.',
+        title: isActive ? 'Desativar usuário?' : 'Reativar usuário?',
+        text: isActive ? 'O usuário não conseguirá mais fazer login.' : 'O usuário voltará a conseguir fazer login.',
         icon: 'warning',
         showCancelButton: true,
         confirmButtonColor: '#d33',

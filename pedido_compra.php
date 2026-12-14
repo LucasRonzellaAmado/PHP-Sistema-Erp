@@ -1,13 +1,12 @@
 <?php
 require_once 'include/auth.php';
-require_once 'include/conexao.php';
 
 if (!isset($_SESSION['nivel']) || !in_array($_SESSION['nivel'], ['gerente', 'estoque', 'admin'])) {
     header("Location: home.php?erro=sem_permissao");
     exit;
 }
 
-$res_fornecedores = $mysql->query("SELECT id, razao_social FROM fornecedores WHERE status = 'Ativo' AND empresa_id = " . (int)$_SESSION['empresa_id'] . " ORDER BY razao_social ASC");
+$suppliers = $mysql->query("SELECT id, razao_social FROM fornecedores WHERE status = 'Ativo' AND empresa_id = " . (int)$_SESSION['empresa_id'] . " ORDER BY razao_social ASC");
 ?>
 <!DOCTYPE html>
 <html lang="pt-br">
@@ -35,9 +34,9 @@ $res_fornecedores = $mysql->query("SELECT id, razao_social FROM fornecedores WHE
             <div class="col-principal">
                 <div class="card-erp">
                     <h3>1. Selecionar Fornecedor</h3>
-                    <select id="select_fornecedor" onchange="carregarProdutosFornecedor(this.value)">
+                    <select id="select_fornecedor" onchange="loadSupplierProducts(this.value)">
                         <option value="">Clique para selecionar um fornecedor cadastrado...</option>
-                        <?php while($f = $res_fornecedores->fetch_assoc()): ?>
+                        <?php while($f = $suppliers->fetch_assoc()): ?>
                             <option value="<?= (int)$f['id'] ?>"><?= htmlspecialchars($f['razao_social']) ?></option>
                         <?php endwhile; ?>
                     </select>
@@ -79,7 +78,7 @@ $res_fornecedores = $mysql->query("SELECT id, razao_social FROM fornecedores WHE
                         <span id="total_pedido">R$ 0,00</span>
                     </div>
 
-                    <button class="btn-finish" onclick="finalizarPedido()">
+                    <button class="btn-finish" onclick="finalizePurchaseOrder()">
                         ENVIAR ORDEM DE COMPRA
                     </button>
                 </div>

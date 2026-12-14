@@ -1,6 +1,5 @@
 <?php
 require_once '../include/auth.php';
-require_once '../include/conexao.php';
 
 header('Content-Type: application/json');
 
@@ -9,7 +8,7 @@ if (!isset($_SESSION['nivel']) || !in_array($_SESSION['nivel'], ['gerente', 'ven
     exit;
 }
 
-$termo = isset($_GET['q']) ? trim($_GET['q']) : '';
+$term = isset($_GET['q']) ? trim($_GET['q']) : '';
 $id = isset($_GET['id']) ? intval($_GET['id']) : 0;
 
 if ($id > 0) {
@@ -26,13 +25,13 @@ if ($id > 0) {
     exit;
 }
 
-if ($termo === '') {
+if ($term === '') {
     echo json_encode(['results' => []]);
     exit;
 }
 
-$like = '%' . $termo . '%';
-$prefixo = $termo . '%';
+$like = '%' . $term . '%';
+$prefix = $term . '%';
 
 $stmt = $mysql->prepare(
     "SELECT id, nome FROM clientes
@@ -40,12 +39,12 @@ $stmt = $mysql->prepare(
      ORDER BY nome ASC
      LIMIT 20"
 );
-$stmt->bind_param("isss", $_SESSION['empresa_id'], $like, $prefixo, $prefixo);
+$stmt->bind_param("isss", $_SESSION['empresa_id'], $like, $prefix, $prefix);
 $stmt->execute();
-$res = $stmt->get_result();
+$result = $stmt->get_result();
 
 $results = [];
-while ($c = $res->fetch_assoc()) {
+while ($c = $result->fetch_assoc()) {
     $results[] = ['id' => (int)$c['id'], 'text' => $c['nome']];
 }
 

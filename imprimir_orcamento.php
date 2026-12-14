@@ -1,6 +1,5 @@
 <?php
 require_once 'include/auth.php';
-require_once 'include/conexao.php';
 
 if (!isset($_SESSION['nivel']) || !in_array($_SESSION['nivel'], ['gerente', 'vendedor', 'caixa', 'admin'])) {
     header("Location: home.php?erro=sem_permissao");
@@ -10,21 +9,21 @@ if (!isset($_SESSION['nivel']) || !in_array($_SESSION['nivel'], ['gerente', 'ven
 $id = isset($_GET['id']) ? intval($_GET['id']) : 0;
 if ($id <= 0) exit("Orçamento inválido");
 
-$stmt_orc = $mysql->prepare("SELECT o.*, c.nome as cliente_nome, c.telefone, c.email, u.nome as vendedor_nome
+$stmtQuote = $mysql->prepare("SELECT o.*, c.nome as cliente_nome, c.telefone, c.email, u.nome as vendedor_nome
     FROM orcamentos o
     LEFT JOIN clientes c ON o.id_cliente = c.id
     LEFT JOIN usuarios u ON o.usuario_id = u.id
     WHERE o.id = ? AND o.empresa_id = ?");
-$stmt_orc->bind_param("ii", $id, $_SESSION['empresa_id']);
-$stmt_orc->execute();
-$orc = $stmt_orc->get_result()->fetch_assoc();
+$stmtQuote->bind_param("ii", $id, $_SESSION['empresa_id']);
+$stmtQuote->execute();
+$quote = $stmtQuote->get_result()->fetch_assoc();
 
-if (!$orc) exit("Orçamento não encontrado");
+if (!$quote) exit("Orçamento não encontrado");
 
-$stmt_itens = $mysql->prepare("SELECT oi.*, e.nome FROM orcamento_itens oi LEFT JOIN estoque e ON oi.id_produto = e.id WHERE oi.id_orcamento = ? AND oi.empresa_id = ?");
-$stmt_itens->bind_param("ii", $id, $_SESSION['empresa_id']);
-$stmt_itens->execute();
-$itens = $stmt_itens->get_result();
+$stmtItems = $mysql->prepare("SELECT oi.*, e.nome FROM orcamento_itens oi LEFT JOIN estoque e ON oi.id_produto = e.id WHERE oi.id_orcamento = ? AND oi.empresa_id = ?");
+$stmtItems->bind_param("ii", $id, $_SESSION['empresa_id']);
+$stmtItems->execute();
+$items = $stmtItems->get_result();
 ?>
 <!DOCTYPE html>
 <html lang="pt-br">
@@ -49,12 +48,12 @@ $itens = $stmt_itens->get_result();
 
     <h1>Orçamento #<?= str_pad($id, 5, '0', STR_PAD_LEFT) ?> — NEXUS FLOW ERP</h1>
     <p>
-        <strong>Cliente:</strong> <?= htmlspecialchars($orc['cliente_nome'] ?? 'Consumidor Avulso') ?><br>
-        <strong>Contato:</strong> <?= htmlspecialchars($orc['email'] ?? '') ?> <?= htmlspecialchars($orc['telefone'] ?? '') ?><br>
-        <strong>Vendedor:</strong> <?= htmlspecialchars($orc['vendedor_nome'] ?? 'Sistema') ?><br>
-        <strong>Emissão:</strong> <?= $orc['data_emissao'] ? date('d/m/Y', strtotime($orc['data_emissao'])) : '---' ?> &nbsp;
-        <strong>Validade:</strong> <?= $orc['validade'] ? date('d/m/Y', strtotime($orc['validade'])) : '---' ?><br>
-        <strong>Status:</strong> <?= htmlspecialchars($orc['status'] ?? '') ?>
+        <strong>Cliente:</strong> <?= htmlspecialchars($quote['cliente_nome'] ?? 'Consumidor Avulso') ?><br>
+        <strong>Contato:</strong> <?= htmlspecialchars($quote['email'] ?? '') ?> <?= htmlspecialchars($quote['telefone'] ?? '') ?><br>
+        <strong>Vendedor:</strong> <?= htmlspecialchars($quote['vendedor_nome'] ?? 'Sistema') ?><br>
+        <strong>Emissão:</strong> <?= $quote['data_emissao'] ? date('d/m/Y', strtotime($quote['data_emissao'])) : '---' ?> &nbsp;
+        <strong>Validade:</strong> <?= $quote['validade'] ? date('d/m/Y', strtotime($quote['validade'])) : '---' ?><br>
+        <strong>Status:</strong> <?= htmlspecialchars($quote['status'] ?? '') ?>
     </p>
 
     <table>
@@ -62,7 +61,7 @@ $itens = $stmt_itens->get_result();
             <tr><th>Produto</th><th>Qtd</th><th class="text-right">Unitário</th><th class="text-right">Subtotal</th></tr>
         </thead>
         <tbody>
-            <?php while ($i = $itens->fetch_assoc()): ?>
+            <?php while ($i = $items->fetch_assoc()): ?>
             <tr>
                 <td><?= htmlspecialchars($i['nome'] ?? ('Produto #' . $i['id_produto'])) ?></td>
                 <td><?= (int)$i['quantidade'] ?></td>
@@ -73,12 +72,12 @@ $itens = $stmt_itens->get_result();
         </tbody>
     </table>
 
-    <div class="total">TOTAL: R$ <?= number_format($orc['valor_total'], 2, ',', '.') ?></div>
+    <div class="total">TOTAL: R$ <?= number_format($quote['valor_total'], 2, ',', '.') ?></div>
 
-    <?php if (!empty($orc['condicoes_comerciais']) || !empty($orc['observacoes'])): ?>
+    <?php if (!empty($quote['condicoes_comerciais']) || !empty($quote['observacoes'])): ?>
     <div style="margin-top:20px; font-size:13px;">
         <strong>Condições e observações:</strong>
-        <p><?= nl2br(htmlspecialchars(trim($orc['condicoes_comerciais'] . "\n" . $orc['observacoes']))) ?></p>
+        <p><?= nl2br(htmlspecialchars(trim($quote['condicoes_comerciais'] . "\n" . $quote['observacoes']))) ?></p>
     </div>
     <?php endif; ?>
 </body>

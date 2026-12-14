@@ -1,6 +1,5 @@
 <?php
 require_once 'include/auth.php';
-require_once 'include/conexao.php';
 
 if (!isset($_SESSION['nivel']) || !in_array($_SESSION['nivel'], ['gerente', 'vendedor', 'caixa', 'admin'])) {
     header("Location: home.php?erro=sem_permissao");
@@ -10,17 +9,17 @@ if (!isset($_SESSION['nivel']) || !in_array($_SESSION['nivel'], ['gerente', 'ven
 $id = isset($_GET['id']) ? intval($_GET['id']) : 0;
 if ($id <= 0) exit("Venda não encontrada");
 
-$stmt_venda = $mysql->prepare("SELECT v.*, u.nome as vendedor FROM vendas v LEFT JOIN usuarios u ON v.usuario_id = u.id WHERE v.id = ? AND v.empresa_id = ?");
-$stmt_venda->bind_param("ii", $id, $_SESSION['empresa_id']);
-$stmt_venda->execute();
-$venda = $stmt_venda->get_result()->fetch_assoc();
+$stmtSale = $mysql->prepare("SELECT v.*, u.nome as vendedor FROM vendas v LEFT JOIN usuarios u ON v.usuario_id = u.id WHERE v.id = ? AND v.empresa_id = ?");
+$stmtSale->bind_param("ii", $id, $_SESSION['empresa_id']);
+$stmtSale->execute();
+$sale = $stmtSale->get_result()->fetch_assoc();
 
-if (!$venda) exit("Venda inexistente");
+if (!$sale) exit("Venda inexistente");
 
-$stmt_itens = $mysql->prepare("SELECT vi.quantidade, vi.preco_unitario, vi.valor_total_item, e.nome AS produto_nome FROM venda_itens vi LEFT JOIN estoque e ON vi.id_produto = e.id WHERE vi.id_venda = ? AND vi.empresa_id = ?");
-$stmt_itens->bind_param("ii", $id, $_SESSION['empresa_id']);
-$stmt_itens->execute();
-$itens = $stmt_itens->get_result();
+$stmtItems = $mysql->prepare("SELECT vi.quantidade, vi.preco_unitario, vi.valor_total_item, e.nome AS produto_nome FROM venda_itens vi LEFT JOIN estoque e ON vi.id_produto = e.id WHERE vi.id_venda = ? AND vi.empresa_id = ?");
+$stmtItems->bind_param("ii", $id, $_SESSION['empresa_id']);
+$stmtItems->execute();
+$items = $stmtItems->get_result();
 ?>
 <!DOCTYPE html>
 <html lang="pt-br">
@@ -48,8 +47,8 @@ $itens = $stmt_itens->get_result();
         <div class="linha-tracejada"></div>
         <div class="font-sm">
             ORDEM: #<?= str_pad($id, 6, '0', STR_PAD_LEFT) ?><br>
-            DATA:  <?= $venda['data_venda'] ? date('d/m/Y H:i:s', strtotime($venda['data_venda'])) : '---' ?><br>
-            VEND:  <?= htmlspecialchars(strtoupper($venda['vendedor'] ?? 'SISTEMA')) ?>
+            DATA:  <?= $sale['data_venda'] ? date('d/m/Y H:i:s', strtotime($sale['data_venda'])) : '---' ?><br>
+            VEND:  <?= htmlspecialchars(strtoupper($sale['vendedor'] ?? 'SISTEMA')) ?>
         </div>
         <div class="linha-tracejada"></div>
         <table>
@@ -61,7 +60,7 @@ $itens = $stmt_itens->get_result();
                 </tr>
             </thead>
             <tbody>
-                <?php while($item = $itens->fetch_assoc()): ?>
+                <?php while($item = $items->fetch_assoc()): ?>
                 <tr>
                     <td><?= htmlspecialchars($item['produto_nome'] ?? 'PRODUTO NÃO ENCONTRADO') ?></td>
                     <td class="text-center"><?= number_format($item['quantidade'], 2, ',', '.') ?></td>
@@ -74,13 +73,13 @@ $itens = $stmt_itens->get_result();
         <div class="total-container">
             <div class="flex-between">
                 <span>TOTAL:</span>
-                <span>R$ <?= number_format($venda['valor_total'], 2, ',', '.') ?></span>
+                <span>R$ <?= number_format($sale['valor_total'], 2, ',', '.') ?></span>
             </div>
         </div>
         <div class="linha-tracejada"></div>
         <div class="font-sm">
             <strong>FORMA DE PAGAMENTO:</strong><br>
-            <?= htmlspecialchars($venda['forma_pagamento'] ?? 'NÃO INFORMADA') ?>
+            <?= htmlspecialchars($sale['forma_pagamento'] ?? 'NÃO INFORMADA') ?>
         </div>
         <div class="linha-tracejada"></div>
         <div class="text-center footer-space">

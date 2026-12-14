@@ -1,12 +1,10 @@
 -- ============================================================
--- SCRIPT ÚNICO: roda as migrações 001 a 005 de uma vez só.
--- No DBeaver: abra este arquivo, clique em "Execute SQL Script"
--- (não "Execute SQL Statement") ou use Alt+X para rodar tudo.
--- Pode rodar quantas vezes quiser: todo CREATE TABLE usa
--- "IF NOT EXISTS" e os INSERTs usam "IGNORE", então não duplica nada.
+-- Bundle of migrations 001-005.
+-- In DBeaver use "Execute SQL Script" (Alt+X), not "Execute SQL Statement".
+-- Idempotent: every CREATE TABLE uses IF NOT EXISTS and seed INSERTs use IGNORE.
 -- ============================================================
 
--- ===== 001: Cadastros mestres (categorias, marcas, formas de pagamento) =====
+-- ===== 001: Master data (categories, brands, payment methods) =====
 
 CREATE TABLE IF NOT EXISTS categorias (
     id INT AUTO_INCREMENT PRIMARY KEY,
@@ -43,7 +41,7 @@ INSERT IGNORE INTO categorias (nome)
 INSERT IGNORE INTO marcas (nome)
     SELECT DISTINCT marca FROM estoque WHERE marca IS NOT NULL AND marca != '';
 
--- ===== 002: Financeiro (contas a pagar e a receber) =====
+-- ===== 002: Accounts payable and receivable =====
 
 CREATE TABLE IF NOT EXISTS contas_pagar (
     id INT AUTO_INCREMENT PRIMARY KEY,
@@ -79,11 +77,11 @@ CREATE TABLE IF NOT EXISTS contas_receber (
     KEY idx_cr_vencimento (data_vencimento)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- ===== 003: Status de fornecedores (já confirmado OK no seu banco, só conferência) =====
+-- ===== 003: Supplier status (verification only) =====
 
--- fornecedores.status é ENUM('Ativo','Inativo') e já está correto — nada a corrigir.
+-- fornecedores.status is already ENUM('Ativo','Inativo'); no changes required.
 
--- ===== 004: Log de auditoria =====
+-- ===== 004: Audit log =====
 
 CREATE TABLE IF NOT EXISTS log_auditoria (
     id INT AUTO_INCREMENT PRIMARY KEY,
@@ -100,7 +98,7 @@ CREATE TABLE IF NOT EXISTS log_auditoria (
     KEY idx_log_data (data_hora)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- ===== 005: Pedido de compra (tabelas que nunca existiram) =====
+-- ===== 005: Purchase orders =====
 
 CREATE TABLE IF NOT EXISTS pedidos_compra (
     id INT AUTO_INCREMENT PRIMARY KEY,
@@ -124,5 +122,5 @@ CREATE TABLE IF NOT EXISTS pedido_compra_itens (
     KEY idx_pci_produto (id_produto)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- ===== Conferência final: liste as tabelas para ver se as 8 novas apareceram =====
+-- ===== Sanity check: list tables =====
 SHOW TABLES;
