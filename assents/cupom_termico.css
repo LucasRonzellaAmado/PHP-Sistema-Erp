@@ -1,6 +1,6 @@
 * { box-sizing: border-box; }
-/* Default for 80mm thermal printers; cupom_termico.js narrows the page height to the content. */
-@page { size: 80mm 200mm; margin: 0; }
+/* Paper size comes from the printer driver (58mm or 80mm); the receipt fills its width from the top. */
+@page { margin: 0; }
 html, body { height: auto; }
 
 body { box-sizing: border-box;
