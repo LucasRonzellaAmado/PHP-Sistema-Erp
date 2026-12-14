@@ -33,11 +33,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $enforceLimit = intval($_POST['validar_limite'] ?? 0);
     $creditLimit = ($enforceLimit === 1) ? parseCurrencyValue($_POST['limite_credito'] ?? '0') : 0;
 
-    $stmt = $mysql->prepare("INSERT INTO clientes (tipo_pessoa, nome, nome_fantasia, cpf_cnpj, email, celular, cep, endereco, numero, bairro, cidade, estado, limite_credito, validar_limite, empresa_id)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-    $stmt->bind_param("ssssssssssssdii", $type, $name, $tradeName, $taxId, $email, $mobile, $cep, $address, $number, $district, $city, $state, $creditLimit, $enforceLimit, $_SESSION['empresa_id']);
+    $editId = intval($_POST['cliente_id'] ?? 0);
 
-    if ($stmt->execute()) {
+    if ($editId > 0) {
+        // Update an existing customer; scoped to the current company.
+        $stmt = $mysql->prepare("UPDATE clientes SET tipo_pessoa = ?, nome = ?, nome_fantasia = ?, cpf_cnpj = ?, email = ?, celular = ?, cep = ?, endereco = ?, numero = ?, bairro = ?, cidade = ?, estado = ?, limite_credito = ?, validar_limite = ?
+                WHERE id = ? AND empresa_id = ?");
+        $stmt->bind_param("ssssssssssssdiii", $type, $name, $tradeName, $taxId, $email, $mobile, $cep, $address, $number, $district, $city, $state, $creditLimit, $enforceLimit, $editId, $_SESSION['empresa_id']);
+
+        if ($stmt->execute() && $stmt->affected_rows >= 0) {
+            audit_log($mysql, 'cliente_editado', 'clientes', $editId, "Cliente: $name");
+            $alertScript = "<script>window.onload = () => { confirmUpdate(" . json_encode($editId) . ", " . json_encode($name) . "); }</script>";
+        }
+    } else {
+        $stmt = $mysql->prepare("INSERT INTO clientes (tipo_pessoa, nome, nome_fantasia, cpf_cnpj, email, celular, cep, endereco, numero, bairro, cidade, estado, limite_credito, validar_limite, empresa_id)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        $stmt->bind_param("ssssssssssssdii", $type, $name, $tradeName, $taxId, $email, $mobile, $cep, $address, $number, $district, $city, $state, $creditLimit, $enforceLimit, $_SESSION['empresa_id']);
+    }
+
+    if ($editId === 0 && $stmt->execute()) {
         $newId = $mysql->insert_id;
         audit_log($mysql, 'cliente_criado', 'clientes', $newId, "Cliente: $name");
         $alertScript = "<script>window.onload = () => { confirmRegistration(" . json_encode($newId) . ", " . json_encode($name) . "); }</script>";
@@ -71,7 +85,7 @@ while($row = $customers->fetch_assoc()){
             <div class="card-header-toggle" onclick="toggleCard('form_cadastro', 'icon_cad')">
                 <div class="header-title">
                     <i class="bi bi-person-plus"></i>
-                    <h2 class="title-text">Novo Cadastro de Cliente</h2>
+                    <h2 class="title-text" id="form_title">Novo Cadastro de Cliente</h2>
                 </div>
                 <div class="header-controls">
                     <span id="txt_botao" class="btn-text-info">CLIQUE PARA ABRIR</span>
@@ -82,6 +96,7 @@ while($row = $customers->fetch_assoc()){
             <div id="form_cadastro" class="collapsed p-25">
                 <form method="post">
                     <?php csrf_field(); ?>
+                    <input type="hidden" name="cliente_id" id="cliente_id" value="0">
                     <div class="section-form">
                         <label class="section-label">1. Dados Básicos</label>
                         <div class="row">
@@ -94,21 +109,21 @@ while($row = $customers->fetch_assoc()){
                             </div>
                             <div class="col flex-2">
                                 <label id="label_nome">Nome Completo</label>
-                                <input type="text" name="nome" required>
+                                <input type="text" name="nome" id="f_nome" required>
                             </div>
                             <div class="col pj-only" id="box_fantasia">
                                 <label>Nome Fantasia</label>
-                                <input type="text" name="nome_fantasia">
+                                <input type="text" name="nome_fantasia" id="f_nome_fantasia">
                             </div>
                         </div>
                         <div class="row">
                             <div class="col">
                                 <label id="label_doc">CPF/CNPJ</label>
-                                <input type="text" name="cpf_cnpj" required>
+                                <input type="text" name="cpf_cnpj" id="f_cpf_cnpj" required>
                             </div>
                             <div class="col">
                                 <label>Celular</label>
-                                <input type="text" name="celular">
+                                <input type="text" name="celular" id="f_celular">
                             </div>
                         </div>
                     </div>
@@ -126,7 +141,7 @@ while($row = $customers->fetch_assoc()){
                             </div>
                             <div class="col w-70 no-flex">
                                 <label>Nº</label>
-                                <input type="text" name="numero">
+                                <input type="text" name="numero" id="f_numero">
                             </div>
                         </div>
                         <div class="row">
@@ -141,7 +156,7 @@ while($row = $customers->fetch_assoc()){
                         <div class="row">
                             <div class="col">
                                 <label>Limite Status</label>
-                                <select name="validar_limite" onchange="toggleCreditLimit(this.value)">
+                                <select name="validar_limite" id="f_validar_limite" onchange="toggleCreditLimit(this.value)">
                                     <option value="1">Ativado</option>
                                     <option value="0">Desativado (Livre)</option>
                                 </select>
@@ -152,7 +167,8 @@ while($row = $customers->fetch_assoc()){
                             </div>
                         </div>
                     </div>
-                    <button type="submit" class="btn-primary">Finalizar Cadastro</button>
+                    <button type="submit" class="btn-primary" id="btn_submit_cliente">Finalizar Cadastro</button>
+                    <button type="button" class="btn-primary" id="btn_cancel_edit" style="display:none; background:#64748b; margin-left:8px;" onclick="cancelEdit()">Cancelar Edição</button>
                 </form>
             </div>
         </div>
@@ -166,6 +182,10 @@ while($row = $customers->fetch_assoc()){
                     <label>Buscar por Nome ou ID do Cliente</label>
                     <input type="text" id="smart_search" placeholder="Ex: Maria ou #10..." autocomplete="off" class="input-search-big">
                     <div id="search_results" class="search-results"></div>
+                </div>
+
+                <div id="box_editar_cliente" style="display:none; margin: 10px 0;">
+                    <button type="button" class="btn-primary" onclick="editSelectedCustomer()"><i class="bi bi-pencil"></i> Editar dados do cliente</button>
                 </div>
 
                 <div id="box_saldo_devedor" style="display:none; margin: 10px 0; padding: 12px 15px; background:#fef2f2; border:1px solid #fecaca; border-radius:8px;">
