@@ -11,6 +11,12 @@ img, canvas, svg { max-width: 100%; }
 
 /* ---------- Tablet (icon-only sidebar, from sidebar.css) ---------- */
 @media (max-width: 992px) {
+    /* Page wrappers that hard-code a 250px sidebar offset */
+    .conteudo, .conteudo-pdv, .main-container {
+        margin-left: 80px !important;
+        width: calc(100% - 80px) !important;
+        min-width: 0 !important;
+    }
     .pdv-grid { grid-template-columns: 1fr !important; flex-direction: column; }
     .col-lateral { width: 100%; position: static; min-width: 0; }
     .charts-container { grid-template-columns: 1fr !important; }
@@ -18,7 +24,8 @@ img, canvas, svg { max-width: 100%; }
 
 /* ---------- Phone ---------- */
 @media (max-width: 768px) {
-    body { display: block; }
+    html, body { overflow-x: hidden; max-width: 100%; }
+    body { display: block !important; }
     .container { display: block !important; }
 
     /* Top bar with the menu button */
@@ -64,12 +71,29 @@ img, canvas, svg { max-width: 100%; }
         z-index: 1150;
     }
 
-    /* Content takes the full width */
-    .conteudo {
+    /* Content takes the full width (every page wrapper variant) */
+    .conteudo, .conteudo-pdv, .main-container {
         margin-left: 0 !important;
         width: 100% !important;
+        max-width: 100% !important;
         padding: 14px !important;
     }
+
+    /* Fixed-width inputs and Select2 boxes shrink to the screen */
+    .select2-container { width: 100% !important; max-width: 100%; }
+    #input_codigo_barras, .resumo-linha input { width: 100% !important; }
+    .resumo-linha { flex-wrap: wrap; gap: 6px; }
+    .conteudo-pdv .card-erp > div[style*="display:flex"],
+    .conteudo-pdv .card-erp > div[style*="display: flex"],
+    .conteudo-pdv .flex-row, .conteudo-pdv .input-group { flex-wrap: wrap; }
+
+    /* PDV / quote / purchase order input rows */
+    .pdv-header { flex-wrap: wrap; gap: 10px; }
+    .cliente-input-group, .produto-input-group { display: flex; flex-wrap: wrap; gap: 8px; }
+    .cliente-input-group > *, .produto-input-group > * { flex: 1 1 100% !important; width: 100% !important; min-width: 0 !important; }
+    .produto-input-group #qtd_item { flex: 1 1 30% !important; }
+    .produto-input-group .btn-add-pdv { flex: 1 1 60% !important; }
+    .scroll-table { overflow-x: auto; }
     .card-erp { padding: 16px; border-radius: 10px; max-width: 100% !important; }
 
     h1 { font-size: 1.35rem; }
@@ -81,7 +105,8 @@ img, canvas, svg { max-width: 100%; }
     input, select, textarea { font-size: 16px; }
 
     /* Tables scroll sideways instead of breaking the page */
-    .conteudo table {
+    .pdv-grid > * { min-width: 0; }
+    .conteudo table, .conteudo-pdv table, .main-container table {
         display: block;
         width: 100%;
         overflow-x: auto;
